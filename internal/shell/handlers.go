@@ -84,15 +84,47 @@ func (sh *Shell) changeDirHandler(s stage) (result, error) {
 
 func (sh *Shell) completeHandler(s stage) (result, error) {
 	res := result{}
-	if len(s.args) > 1 {
-		if s.args[0] == "-p" {
-			res.stdOut.Write(fmt.Appendf(nil, "complete: %s: no completion specification", s.args[1]))
+
+	// complete -c
+	type userComplete struct {
+		flag string // -c
+		path string // '/user/home/script'
+		cmd  string // git
+	}
+
+	uc := userComplete{}
+	for i, a := range s.args {
+		if i == 0 {
+			switch a {
+			case "-p":
+				uc.flag = "-p"
+			case "-C":
+				uc.flag = "-C"
+			}
 		}
-		if s.args[0] == "-C" {
-			automation := s.args[1]
-			command := s.args[2]
-			res.stdOut.Write(fmt.Appendf(nil, "complete: automation:%s command:%s", automation, command))
+		if uc.flag == "-p" && i == 1 {
+			uc.cmd = a
 		}
+		if uc.flag == "-C" && i == 1 {
+			uc.path = a
+		}
+		if uc.flag == "-C" && i == 2 {
+			uc.cmd = a
+		}
+	}
+
+	if uc.flag == "-p" { // -p shows command registrations
+		f, ok := sh.userComplete[uc.cmd]
+		if !ok {
+			res.stdOut.Write(fmt.Appendf(nil, "complete: %s: no completion specification", uc.cmd))
+			return res, nil
+		}
+		res.stdOut.Write(fmt.Appendf(nil, "complete -C '%s' %s", f, uc.cmd))
+		return res, nil
+	}
+
+	if uc.flag == "-C" { // -C registers the command
+		sh.userComplete[uc.cmd] = uc.path
 
 	}
 	return res, nil

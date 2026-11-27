@@ -24,6 +24,7 @@ type Shell struct {
 	writer       io.Writer
 	interceptor  *interceptor
 	autoComplete *completion.Trie
+	userComplete map[string]string
 }
 
 // a pipeline is a slice of commands
@@ -113,6 +114,7 @@ func New(r io.Reader, w io.Writer) *Shell {
 		writer:       &inter,
 		interceptor:  &inter,
 		autoComplete: completion.NewTrie(),
+		userComplete: map[string]string{},
 	}
 
 	s.registerBuiltins()
@@ -144,11 +146,13 @@ func (sh *Shell) registerBuiltins() {
 	for _, e := range sh.findAllExeOSPath() {
 		sh.autoComplete.Insert(e)
 	}
+
+	sh.userComplete["test"] = "test command"
 }
 
 // test function for putting terminal in raw mode
 func (sh *Shell) RunKeystrokeMode() {
-	ks := keylistener.NewKeyStrokeListener(sh.reader, sh.writer, sh.autoComplete.Prefixes, completion.CompleteFileName)
+	ks := keylistener.NewKeyStrokeListener(sh.reader, sh.writer, sh.autoComplete.Prefixes, completion.CompleteFileName, &sh.userComplete)
 	for {
 		if !sh.interceptor.LastByteNewLine() {
 			fmt.Fprintf(sh.writer, "\r\n")

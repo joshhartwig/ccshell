@@ -51,7 +51,8 @@ func TestTabCompletesSingleCommand(t *testing.T) {
 	cmds := func(p string) []string { return filterPrefix([]string{"echo", "exit"}, p) }
 	files := func(string) ([]string, error) { return nil, nil }
 	var out bytes.Buffer
-	ks := NewKeyStrokeListener(strings.NewReader("ec\t\r"), &out, cmds, files)
+	testUserCompletionMap := map[string]string{}
+	ks := NewKeyStrokeListener(strings.NewReader("ec\t\r"), &out, cmds, files, &testUserCompletionMap)
 
 	got, err := ks.HandleInput("$ ")
 	if err != nil {

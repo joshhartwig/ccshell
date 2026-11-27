@@ -1,4 +1,4 @@
-;lp# Code Review: Suggested Fixes
+# Code Review: Suggested Fixes
 
 Suggestions from a review of the codebase, grouped by area. Line numbers refer to the code at
 commit `b268547` and may have shifted since.

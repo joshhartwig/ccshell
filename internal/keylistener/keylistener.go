@@ -28,6 +28,7 @@ type KeyStrokeListener struct {
 	out              io.Writer
 	commandCompleter func(prefix string) []string          // used for auto complete on commands
 	fileCompleter    func(prefix string) ([]string, error) // used for auto complete on files
+	userCompletions  *map[string]string
 }
 
 type keyState struct {
@@ -36,12 +37,13 @@ type keyState struct {
 }
 
 // NewKeyStrokeListener creates a new keystrokeListener for shell required for autocomplete support
-func NewKeyStrokeListener(r io.Reader, w io.Writer, cc func(prefix string) []string, fc func(prefix string) ([]string, error)) *KeyStrokeListener {
+func NewKeyStrokeListener(r io.Reader, w io.Writer, cc func(prefix string) []string, fc func(prefix string) ([]string, error), uc *map[string]string) *KeyStrokeListener {
 	ks := &KeyStrokeListener{
 		in:               bufio.NewReader(r),
 		out:              w,
 		commandCompleter: cc,
 		fileCompleter:    fc,
+		userCompletions:  uc,
 	}
 
 	if f, ok := r.(*os.File); ok {
@@ -56,7 +58,6 @@ func (ks *KeyStrokeListener) HandleInput(prompt string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-
 		defer term.Restore(int(ks.raw.Fd()), old)
 	}
 
@@ -92,6 +93,7 @@ func (ks *KeyStrokeListener) HandleInput(prompt string) (string, error) {
 			folderPath, _ := filepath.Split(partial)
 
 			// if we already have a command and tab is pressed, enter file completion mode
+			// TODO: commandExists is not accurate name, this just checks if there is content prior to space eg cat<space>argument
 			if commandExists(buf) {
 				files, err := ks.fileCompleter(partial) // fetch all files in the path
 				if err != nil {
