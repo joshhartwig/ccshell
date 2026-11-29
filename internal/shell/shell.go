@@ -147,12 +147,12 @@ func (sh *Shell) registerBuiltins() {
 		sh.autoComplete.Insert(e)
 	}
 
-	sh.userComplete["test"] = "test command"
+	sh.userComplete["test"] = "./test.sh"
 }
 
 // test function for putting terminal in raw mode
 func (sh *Shell) RunKeystrokeMode() {
-	ks := keylistener.NewKeyStrokeListener(sh.reader, sh.writer, sh.autoComplete.Prefixes, completion.CompleteFileName, &sh.userComplete)
+	ks := keylistener.NewKeyStrokeListener(sh.reader, sh.writer, sh.autoComplete.Prefixes, completion.CompleteFileName, sh.userComplete)
 	for {
 		if !sh.interceptor.LastByteNewLine() {
 			fmt.Fprintf(sh.writer, "\r\n")

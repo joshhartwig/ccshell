@@ -52,7 +52,7 @@ func TestTabCompletesSingleCommand(t *testing.T) {
 	files := func(string) ([]string, error) { return nil, nil }
 	var out bytes.Buffer
 	testUserCompletionMap := map[string]string{}
-	ks := NewKeyStrokeListener(strings.NewReader("ec\t\r"), &out, cmds, files, &testUserCompletionMap)
+	ks := NewKeyStrokeListener(strings.NewReader("ec\t\r"), &out, cmds, files, testUserCompletionMap)
 
 	got, err := ks.HandleInput("$ ")
 	if err != nil {

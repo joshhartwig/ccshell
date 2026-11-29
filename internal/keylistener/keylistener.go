@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -28,7 +29,7 @@ type KeyStrokeListener struct {
 	out              io.Writer
 	commandCompleter func(prefix string) []string          // used for auto complete on commands
 	fileCompleter    func(prefix string) ([]string, error) // used for auto complete on files
-	userCompletions  *map[string]string
+	userCompletions  map[string]string
 }
 
 type keyState struct {
@@ -37,7 +38,7 @@ type keyState struct {
 }
 
 // NewKeyStrokeListener creates a new keystrokeListener for shell required for autocomplete support
-func NewKeyStrokeListener(r io.Reader, w io.Writer, cc func(prefix string) []string, fc func(prefix string) ([]string, error), uc *map[string]string) *KeyStrokeListener {
+func NewKeyStrokeListener(r io.Reader, w io.Writer, cc func(prefix string) []string, fc func(prefix string) ([]string, error), uc map[string]string) *KeyStrokeListener {
 	ks := &KeyStrokeListener{
 		in:               bufio.NewReader(r),
 		out:              w,
@@ -84,46 +85,68 @@ func (ks *KeyStrokeListener) HandleInput(prompt string) (string, error) {
 
 		// tab completions
 		case '\t':
+			// convert the buffer to a string, get the index from the space, split the command and get the
+			// remaining text after the space index
 			stringBuffer := string(buf)
-
 			spaceIdx := strings.LastIndex(stringBuffer, " ")
-			command := stringBuffer[:spaceIdx+1] // fetch text before space ex 'cat' <--
-			partial := stringBuffer[spaceIdx+1:] // fetch text after space ex cat --> '/app/mai'
+			command := strings.TrimSpace(stringBuffer[:spaceIdx+1])
+			partial := stringBuffer[spaceIdx+1:]
 
 			folderPath, _ := filepath.Split(partial)
 
 			// if we already have a command and tab is pressed, enter file completion mode
-			// TODO: commandExists is not accurate name, this just checks if there is content prior to space eg cat<space>argument
 			if commandExists(buf) {
-				files, err := ks.fileCompleter(partial) // fetch all files in the path
-				if err != nil {
-					break // unable to fetch folder path do nothing
-				}
-
-				slices.Sort(files) // sort found files
-
-				switch len(files) {
-				case 0: // no match play bell
-					fmt.Fprintf(ks.out, "\a")
-				case 1:
-					if filepath.Ext(files[0]) != "" { // if the extension is present its file add a space
-						files[0] = files[0] + " "
+				f, ok := ks.userCompletions[command] // check for usercompletions on the command, if none exist go to file mode
+				if !ok {
+					files, err := ks.fileCompleter(partial) // fetch all files in the path
+					if err != nil {
+						break // unable to fetch folder path do nothing
 					}
-					buf = []rune(command + folderPath + files[0]) // combine command + folderpath + files
-					ks.Redraw(prompt, buf)
-				default: // multiple files display them on the next line
+
+					slices.Sort(files) // sort found files
+					switch len(files) {
+					case 0: // no match play bell
+						fmt.Fprintf(ks.out, "\a")
+					case 1:
+						if filepath.Ext(files[0]) != "" { // if the extension is present its file add a space
+							files[0] = files[0] + " "
+						}
+						buf = []rune(command + folderPath + files[0]) // combine command + folderpath + files
+						ks.Redraw(prompt, buf)
+					default: // multiple files display them on the next line
+						if keyState.lastKeyTab {
+							keyState.lastKeyTab = false
+							fmt.Fprintf(ks.out, "\r\n%s\r\n", strings.Join(files, " "))
+							ks.Redraw(prompt, buf)
+						} else {
+							keyState.lastKeyTab = true
+							buf = []rune(command + completion.FindLongestCommonPrefix(files))
+							fmt.Fprintf(ks.out, "\a")
+							ks.Redraw(prompt, buf)
+						}
+					}
+					break
+				}
+				matches, _ := executeCommand(f)
+				switch len(matches) {
+				case 0: // 0 matches play 'bell'
+					fmt.Fprintf(ks.out, "\a")
+				case 1: // 1 match
+					buf = []rune(command + " " + matches[0]) // find the first relevant keyword
+					buf = append(buf, ' ')                   // add a space to the match
+					ks.Redraw(prompt, buf)                   // redraw the prompt + matched buffer + space
+				default: // multiple matches
 					if keyState.lastKeyTab {
 						keyState.lastKeyTab = false
-						fmt.Fprintf(ks.out, "\r\n%s\r\n", strings.Join(files, " "))
+						fmt.Fprintf(ks.out, "\r\n%s\r\n", strings.Join(matches, " "))
 						ks.Redraw(prompt, buf)
 					} else {
 						keyState.lastKeyTab = true
-						buf = []rune(command + completion.FindLongestCommonPrefix(files))
+						buf = []rune(completion.FindLongestCommonPrefix(matches))
 						fmt.Fprintf(ks.out, "\a")
 						ks.Redraw(prompt, buf)
 					}
 				}
-				break
 			}
 
 			matches := ks.commandCompleter(stringBuffer)
@@ -190,4 +213,23 @@ func commandExists(buf []rune) bool {
 		return false
 	}
 	return false
+}
+
+func executeCommand(input string) ([]string, error) {
+	var output []string
+	out, err := exec.Command(input).Output() // execute the script and get the stdout
+	if err != nil {
+		return output, err
+	}
+
+	strs := strings.Split(string(out), "\r\n")
+	for _, s := range strs {
+		if s == "" {
+			continue
+		}
+		s = strings.TrimSpace(s)
+		output = append(output, s)
+	}
+
+	return output, nil
 }
