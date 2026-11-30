@@ -21,6 +21,7 @@ const (
 	keyLF        = '\n'
 	keySpace     = ' '
 	keyBackspace = 127
+	keyTab       = '\t'
 )
 
 type KeyStrokeListener struct {
@@ -84,7 +85,7 @@ func (ks *KeyStrokeListener) HandleInput(prompt string) (string, error) {
 			return string(buf), nil
 
 		// tab completions
-		case '\t':
+		case keyTab:
 			// convert the buffer to a string, get the index from the space, split the command and get the
 			// remaining text after the space index
 			stringBuffer := string(buf)
@@ -120,7 +121,7 @@ func (ks *KeyStrokeListener) HandleInput(prompt string) (string, error) {
 							ks.Redraw(prompt, buf)
 						} else {
 							keyState.lastKeyTab = true
-							buf = []rune(command + completion.FindLongestCommonPrefix(files))
+							buf = []rune(command + " " + completion.FindLongestCommonPrefix(files))
 							fmt.Fprintf(ks.out, "\a")
 							ks.Redraw(prompt, buf)
 						}
@@ -181,7 +182,7 @@ func (ks *KeyStrokeListener) HandleInput(prompt string) (string, error) {
 		case 3:
 			return "", errors.New("interrupted")
 
-		// append rune and print
+		// append rune and print to the terminal
 		default:
 			buf = append(buf, r)
 			keyState.lastKeyTab = false
