@@ -111,7 +111,7 @@ func (ks *KeyStrokeListener) HandleInput(prompt string) (string, error) {
 						if filepath.Ext(files[0]) != "" { // if the extension is present its file add a space
 							files[0] = files[0] + " "
 						}
-						buf = []rune(command + folderPath + files[0]) // combine command + folderpath + files
+						buf = []rune(command + " " + folderPath + files[0]) // combine command + folderpath + files
 						ks.Redraw(prompt, buf)
 					default: // multiple files display them on the next line
 						if keyState.lastKeyTab {
