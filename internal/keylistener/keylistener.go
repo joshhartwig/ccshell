@@ -128,7 +128,7 @@ func (ks *KeyStrokeListener) HandleInput(prompt string) (string, error) {
 					}
 					break
 				}
-				matches, _ := executeCommand(f)
+				matches, _ := executeCommand(f, command, partial)
 				switch len(matches) {
 				case 0: // 0 matches play 'bell'
 					fmt.Fprintf(ks.out, "\a")
@@ -216,9 +216,9 @@ func commandExists(buf []rune) bool {
 	return false
 }
 
-func executeCommand(input string) ([]string, error) {
+func executeCommand(input string, args ...string) ([]string, error) {
 	var output []string
-	out, err := exec.Command(input).Output() // execute the script and get the stdout
+	out, err := exec.Command(input, args...).Output() // execute the script and get the stdout
 	if err != nil {
 		return output, err
 	}
