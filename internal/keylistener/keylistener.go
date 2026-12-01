@@ -129,6 +129,7 @@ func (ks *KeyStrokeListener) HandleInput(prompt string) (string, error) {
 					break
 				}
 				args := strings.Split(stringBuffer, " ")
+				fmt.Printf(ks.out, "args: %s", args)
 				matches, _ := executeCommand(f, args[0], args[2], args[1])
 				switch len(matches) {
 				case 0: // 0 matches play 'bell'
