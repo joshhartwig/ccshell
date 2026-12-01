@@ -74,3 +74,42 @@ func filterPrefix(words []string, prefix string) []string {
 	}
 	return out
 }
+
+func TestCommandExists(t *testing.T) {
+	tests := []struct {
+		name       string
+		input      []rune
+		wantResult bool
+	}{
+		{
+			name:       "test with three args two spaces",
+			input:      []rune{'t', 'e', 's', 't', ' ', 'a', ' ', 'b', 'c'},
+			wantResult: true,
+		},
+		{
+			name:       "space at the start should fail",
+			input:      []rune{' ', 'e', 's', 't', ' ', 'a', ' ', 'b', 'c'},
+			wantResult: false,
+		},
+		{
+			name:       "one char at start space between should pass",
+			input:      []rune{'a', ' ', 'b'},
+			wantResult: true,
+		},
+		{
+			name:       "multiple spaces at start and at end",
+			input:      []rune{' ', ' ', 'b', ' '},
+			wantResult: false,
+		},
+	}
+
+	for _, r := range tests {
+		got := commandExists(r.input)
+		want := r.wantResult
+
+		if got != want {
+			t.Errorf("got: %v wanted: %v test name: %s", got, want, r.name)
+		}
+	}
+
+}

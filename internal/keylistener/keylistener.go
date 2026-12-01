@@ -33,6 +33,13 @@ type KeyStrokeListener struct {
 	userCompletions  map[string]string
 }
 
+// used for tab completions
+type parsedInput struct {
+	command string   // "cat"
+	args    []string // remaining arguments: ["path/to/dir"]
+	partial string   // partial match being completed
+}
+
 type keyState struct {
 	lastKeyTab   bool
 	lastKeySpace bool
@@ -86,6 +93,7 @@ func (ks *KeyStrokeListener) HandleInput(prompt string) (string, error) {
 
 		// tab completions
 		case keyTab:
+			parsedInput := parseInput(string(buf))
 			// convert the buffer to a string, get the index from the space, split the command and get the
 			// remaining text after the space index
 			stringBuffer := string(buf)
@@ -128,9 +136,8 @@ func (ks *KeyStrokeListener) HandleInput(prompt string) (string, error) {
 					}
 					break
 				}
-				args := strings.Split(stringBuffer, " ")
-				fmt.Printf(ks.out, "args: %s", args)
-				matches, _ := executeCommand(f, args[0], args[2], args[1])
+
+				matches, _ := executeCommand(f, parsedInput)
 				switch len(matches) {
 				case 0: // 0 matches play 'bell'
 					fmt.Fprintf(ks.out, "\a")
@@ -218,9 +225,23 @@ func commandExists(buf []rune) bool {
 	return false
 }
 
-func executeCommand(input string, args ...string) ([]string, error) {
+// converts buffer into structured input for tab and command completion
+func parseInput(buffer string) parsedInput {
+	parts := strings.Fields(buffer)
+	if len(parts) == 0 {
+		return parsedInput{}
+	}
+
+	return parsedInput{
+		command: parts[0],
+		args:    parts[1:],
+		partial: parts[len(parts)-1],
+	}
+}
+
+func executeCommand(script string, parsedInput parsedInput) ([]string, error) {
 	var output []string
-	out, err := exec.Command(input, args...).Output() // execute the script and get the stdout
+	out, err := exec.Command(script, parsedInput.command, parsedInput.partial, parsedInput.args[0]).Output() // execute the script and get the stdout
 	if err != nil {
 		return output, err
 	}
