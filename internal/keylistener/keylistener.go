@@ -147,6 +147,7 @@ func (ks *KeyStrokeListener) HandleInput(prompt string) (string, error) {
 						filteredMatches = append(filteredMatches, m)
 					}
 				}
+				fmt.Fprintf(ks.out, "filtered:%s", filteredMatches)
 
 				switch len(filteredMatches) {
 				case 0: // 0 matches play 'bell'
