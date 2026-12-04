@@ -2,6 +2,7 @@ package keylistener
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -61,6 +62,7 @@ func NewKeyStrokeListener(r io.Reader, w io.Writer, cc func(prefix string) []str
 	return ks
 }
 
+// TODO: 11/30/26 - Intro parseInput struct.. not working still
 func (ks *KeyStrokeListener) HandleInput(prompt string) (string, error) {
 	if ks.raw != nil && term.IsTerminal(int(ks.raw.Fd())) {
 		old, err := term.MakeRaw(int(ks.raw.Fd()))
@@ -138,7 +140,15 @@ func (ks *KeyStrokeListener) HandleInput(prompt string) (string, error) {
 				}
 
 				matches, _ := executeCommand(f, parsedInput)
-				switch len(matches) {
+				filteredMatches := []string{}
+
+				for _, m := range matches {
+					if strings.HasPrefix(m, parsedInput.partial) {
+						filteredMatches = append(filteredMatches, m)
+					}
+				}
+
+				switch len(filteredMatches) {
 				case 0: // 0 matches play 'bell'
 					fmt.Fprintf(ks.out, "\a")
 				case 1: // 1 match
@@ -212,7 +222,7 @@ func commandExists(buf []rune) bool {
 	// if we have a space
 	if strings.Contains(stringBuf, " ") {
 		// if the space is not the first char
-		if stringBuf[0] != keySpace || stringBuf[len(stringBuf)-1] != keySpace {
+		if stringBuf[0] != keySpace && stringBuf[len(stringBuf)-1] != keySpace {
 			// check if first char after space is
 			idx := strings.LastIndex(stringBuf, " ")
 			if idx+1 <= len(stringBuf) {
@@ -246,13 +256,12 @@ func executeCommand(script string, parsedInput parsedInput) ([]string, error) {
 		return output, err
 	}
 
-	strs := strings.Split(string(out), "\r\n")
-	for _, s := range strs {
-		if s == "" {
-			continue
+	scanner := bufio.NewScanner(bytes.NewReader(out))
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line != "" {
+			output = append(output, line)
 		}
-		s = strings.TrimSpace(s)
-		output = append(output, s)
 	}
 
 	return output, nil
