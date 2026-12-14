@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Go Shell atlas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an architect's map, almost no words
+   IDEA nested boxes you open in place, like a set of drawers
+   PICTURE the canvas is the whole page; boxes, arrows, gateway labels
+   COLOUR white, black ink, one mint field for data stores; night black with mint ink
+   TYPE Space Grotesk for names, Inter for the one-line summaries
+   LAYOUT full-screen canvas; two small buttons bottom right; hover card follows the pointer */
+:root{color-scheme:light dark;--ai:light-dark(#6d3fe0,#b69cff);--acc:light-dark(#0a8f4e,#5fe3a1);--bg:light-dark(#ffffff,#0a0a0a);--ink:light-dark(#0b0b10,#f2f2f2);--mute:light-dark(#5d5d66,#a2a2aa);--line:light-dark(#0b0b10,#f2f2f2);--mint:light-dark(#b8f5d0,#1f5a3c);--tint:light-dark(#0b0b10,#ffffff);--card:light-dark(#ffffff,#141414)}
+:root{--rm:light-dark(#d1343a,#ff6b6f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* Pastel: cream paper, soft ink, each area of the app gets its own soft colour (--band, set per box) */
+:root[data-theme=pastel]{color-scheme:light;--bg:#fbf7f1;--card:#fffdf9;--ink:#3b3446;--line:#6e6480;--mute:#867d93;--tint:#6e6480;--mint:#d3efdf;--acc:#178a5c;--ai:#7b56d8;--rm:#d4475c;
+  --b0:#fbd8e0;--b1:#d5e7fb;--b2:#fde2c6;--b3:#e5dbfa;--b4:#d2efdc;--b5:#faefbd;--b6:#d3eef0;--b7:#f6d9f0}
+[data-theme=pastel] .n:not(.k-file):not(.k-table):not(.k-datastore){background:var(--band,var(--card));border-color:color-mix(in srgb,var(--line) 40%,var(--band,transparent))}
+[data-theme=pastel] .n.open:not(.k-file):not(.k-table):not(.k-datastore){background:color-mix(in srgb,var(--band,var(--card)) 38%,var(--bg))}
+[data-theme=pastel] .k-file{background:color-mix(in srgb,var(--band,var(--card)) 35%,#fff)}
+[data-theme=pastel] .n.can{box-shadow:4px 4px 0 -1px var(--bg),4px 4px 0 0 color-mix(in srgb,var(--line) 35%,transparent)}
+/* Blueprint: navy paper, pale lines, yellow for what changed */
+:root[data-theme=blueprint]{color-scheme:dark;--bg:#0f2b4c;--card:#123358;--ink:#eaf2ff;--line:#b9d3f4;--mute:#93b3d9;--tint:#cfe2ff;--mint:#1b4f6e;--acc:#ffd166;--ai:#ff9ad5;--rm:#ff7a7a}
+[data-theme=blueprint] body{background-image:linear-gradient(rgb(185 211 244/.07) 1px,transparent 1px),linear-gradient(90deg,rgb(185 211 244/.07) 1px,transparent 1px);background-size:24px 24px}
+[data-theme=blueprint] .n b{font-family:ui-monospace,Menlo,monospace;letter-spacing:-.02em}
+/* Neon: night purple, glowing mint and pink */
+:root[data-theme=neon]{color-scheme:dark;--bg:#0b0716;--card:#150d29;--ink:#f3ebff;--line:#b48cff;--mute:#a796c8;--tint:#d9c4ff;--mint:#123a35;--acc:#2ef2b4;--ai:#ff4fd8;--rm:#ff5577}
+[data-theme=neon] .k-system,[data-theme=neon] .k-container{box-shadow:0 0 14px -4px color-mix(in srgb,var(--line) 70%,transparent)}
+[data-theme=neon] .k-system.open,[data-theme=neon] .k-container.open{box-shadow:0 0 22px -8px color-mix(in srgb,var(--line) 60%,transparent)}
+[data-theme=neon] .e.nw,[data-theme=neon] .e.hot{filter:drop-shadow(0 0 3px var(--acc))}
+#theme{font:500 14px Inter,sans-serif;min-height:40px;padding:0 10px;border-radius:8px;border:1px solid color-mix(in srgb,var(--line) 35%,transparent);background:var(--card);color:var(--ink);cursor:pointer}
+#theme:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.4 Inter,system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+#stage{position:fixed;inset:0;cursor:grab;touch-action:none}
+#stage.drag{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#world.ease{transition:transform .42s cubic-bezier(.3,.7,.2,1)}
+.n{position:absolute;border:1px solid color-mix(in srgb,var(--line) 55%,transparent);background:var(--card);border-radius:8px;padding:10px 12px;cursor:pointer;transition:left .42s cubic-bezier(.3,.7,.2,1),top .42s cubic-bezier(.3,.7,.2,1),width .42s cubic-bezier(.3,.7,.2,1),height .42s cubic-bezier(.3,.7,.2,1),opacity .25s;user-select:none;overflow:hidden}
+.n b{display:block;font:600 15px/1.2 "Space Grotesk",Inter,sans-serif;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.n .s{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--mute);font-size:13px;line-height:1.3;margin-top:3px}
+.n .c{position:absolute;right:9px;bottom:6px;font:500 12px/1 Inter,sans-serif;color:var(--mute);font-style:normal;font-variant-numeric:tabular-nums}
+.n.can{box-shadow:4px 4px 0 -1px var(--bg),4px 4px 0 0 color-mix(in srgb,var(--line) 55%,transparent)}
+.n.open{background:color-mix(in srgb,var(--tint) 3%,var(--bg));box-shadow:none;cursor:default;overflow:visible}
+.n.open b{display:inline;font-size:17px}
+.n.open .s{display:inline;margin-left:10px;-webkit-line-clamp:unset}
+.n.open .c{display:none}
+.k-system{border:2px solid var(--line)}
+.k-container{border:1.5px solid var(--line)}
+.k-file{padding:8px 10px;border-color:color-mix(in srgb,var(--line) 28%,transparent);border-radius:6px}
+.k-file b{font:500 13px/1.3 Inter,sans-serif;letter-spacing:0}
+.k-actor{border-radius:999px;text-align:center;padding:9px 16px;border:1.5px solid var(--line)}
+.k-external{border-style:dashed}
+.k-external b{font-weight:500}
+.k-outside{border:1.5px dashed color-mix(in srgb,var(--line) 70%,transparent)}
+.k-outside.open{background:transparent}
+.k-datastore{background:var(--mint);border:1.5px solid var(--line);border-radius:8px 8px 16px 16px}
+.k-datastore.open{background:color-mix(in srgb,var(--mint) 45%,var(--bg))}
+.moving .n{transition:opacity .25s}
+.n:not(.open){cursor:grab}
+.moving,.moving *{cursor:grabbing!important}
+.k-table{padding:0;border-radius:6px;border-color:color-mix(in srgb,var(--line) 45%,transparent)}
+.k-table .th{background:var(--mint);color:var(--ink);font:600 13px/34px "Space Grotesk",Inter,sans-serif;padding:0 10px;border-bottom:1px solid color-mix(in srgb,var(--line) 25%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.k-table .tr{display:flex;justify-content:space-between;gap:10px;padding:0 10px;font:12px/20px Inter,sans-serif;white-space:nowrap}
+.k-table .tr:first-of-type{margin-top:4px}
+.k-table .tr span{overflow:hidden;text-overflow:ellipsis}
+.k-table .tr em{font-style:normal;color:var(--mute);overflow:hidden;text-overflow:ellipsis;flex:none;max-width:45%}
+.k-table .key{font:600 9px/1 Inter,sans-serif;font-style:normal;color:var(--mute);margin-right:5px;letter-spacing:.02em}
+.k-table .more{color:var(--mute)}
+#menu{position:fixed;z-index:20;display:none;min-width:210px;background:var(--card);border:1px solid color-mix(in srgb,var(--line) 25%,transparent);border-radius:8px;padding:4px;box-shadow:0 8px 28px rgb(0 0 0/.18)}
+#menu.on{display:block}
+#menu button{display:block;width:100%;text-align:left;font:14px Inter,sans-serif;color:var(--ink);background:none;border:0;border-radius:6px;padding:9px 10px;cursor:pointer}
+#menu button:hover,#menu button:focus-visible{background:color-mix(in srgb,var(--tint) 8%,transparent);outline:none}
+#menu .h{font:600 13px "Space Grotesk",Inter,sans-serif;color:var(--mute);padding:6px 10px 4px}
+#ask{position:fixed;z-index:15;width:min(400px,calc(100vw - 32px));max-height:min(520px,calc(100vh - 100px));display:none;flex-direction:column;background:var(--card);border:1px solid color-mix(in srgb,var(--line) 30%,transparent);border-radius:10px;box-shadow:0 10px 36px rgb(0 0 0/.2)}
+#ask.on{display:flex}
+#ask header{display:flex;align-items:center;gap:8px;padding:10px 10px 6px 14px}
+#ask header b{flex:1;font:600 15px "Space Grotesk",Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ask header button{border:0;background:none;color:var(--mute);font:20px/1 Inter,sans-serif;width:32px;height:32px;border-radius:6px;cursor:pointer}
+#ask .log{overflow:auto;padding:0 14px;font-size:14px;line-height:1.5}
+#ask .q{color:var(--mute);margin:10px 0 4px}
+#ask .a{white-space:pre-wrap;margin:0 0 8px}
+#ask form{display:flex;gap:6px;padding:10px}
+#ask input{flex:1;font:16px Inter,sans-serif;padding:8px 10px;border-radius:8px;border:1px solid color-mix(in srgb,var(--line) 35%,transparent);background:var(--bg);color:var(--ink)}
+#ask form button{font:500 14px Inter,sans-serif;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--ink);color:var(--bg);cursor:pointer}
+.hist .n:not(.chg):not(.open){opacity:.3}
+.hist .n.open:not(.chg){opacity:.55}
+.n.chg{border-color:var(--acc);box-shadow:0 0 0 calc(1px + var(--heat,0) * 4px) color-mix(in srgb,var(--acc) calc(25% + var(--heat,0) * 45%),transparent)}
+.n.chg.open{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--acc) 50%,transparent)}
+.n.added{border-style:dashed;border-width:1.5px}
+.n .d{position:absolute;right:8px;bottom:5px;font:600 11px/1 Inter,sans-serif;font-style:normal;color:var(--acc);font-variant-numeric:tabular-nums;background:var(--card);padding:2px 4px;border-radius:4px}
+.n.open > .d{top:12px;bottom:auto;right:12px}
+.k-file.chg{overflow:visible}
+.k-file .d{top:-9px;bottom:auto;right:6px;border:1px solid color-mix(in srgb,var(--acc) 50%,transparent)}
+.k-table .d{bottom:auto;top:9px;background:var(--mint)}
+.e.nw{stroke:var(--acc);stroke-opacity:.95}
+.e.gone{stroke-dasharray:5 5;stroke-opacity:.55}
+#tl{position:fixed;left:16px;bottom:14px;right:var(--ui-w,330px);z-index:5;display:flex;align-items:flex-end;gap:10px}
+#lanes{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.lane{display:flex;align-items:flex-end;gap:8px;min-width:0}
+.lane .lbl{display:none;flex:none;width:52px;font-size:11px;color:var(--mute);padding-bottom:1px}
+.two .lane .lbl{display:block}
+#laneT{display:none}.two #laneT{display:flex}
+.ticks{flex:1;display:flex;align-items:flex-end;gap:2px;height:40px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding-top:4px}
+.ticks button{flex:none;width:7px;border:0;padding:0;border-radius:2px 2px 0 0;background:color-mix(in srgb,var(--ink) 28%,transparent);cursor:pointer;min-height:4px}
+.ticks button:hover{background:color-mix(in srgb,var(--ink) 60%,transparent)}
+.ticks button.on{background:var(--acc)}
+.ticks.t{height:24px}
+.ticks.t button{background:color-mix(in srgb,var(--ai) 45%,transparent)}
+.ticks.t button:hover{background:color-mix(in srgb,var(--ai) 75%,transparent)}
+.ticks.t button.on{background:var(--ai)}
+.ticks.t button.ns{margin-left:7px}
+.hist-t{--acc:var(--ai)}
+.two #cap{bottom:92px}
+#now{flex:none;font:500 13px Inter,sans-serif;min-height:34px;padding:0 12px;border-radius:8px;border:1px solid color-mix(in srgb,var(--line) 35%,transparent);background:var(--card);color:var(--ink);cursor:pointer}
+#now.on{border-color:var(--ink)}
+#cap{position:fixed;left:16px;bottom:62px;z-index:5;max-width:min(760px,calc(100vw - 32px));display:none;align-items:baseline;gap:10px;background:var(--card);border:1px solid color-mix(in srgb,var(--line) 25%,transparent);border-radius:8px;padding:7px 10px;font-size:13px}
+#cap.on{display:flex}
+#cap b{font:600 14px "Space Grotesk",Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cap span{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+#cap b{flex:0 1 auto;max-width:45%}
+#cap button{flex:none}
+.hist #hint{opacity:0!important}
+#cap button{font:500 13px Inter,sans-serif;border:1px solid color-mix(in srgb,var(--line) 35%,transparent);background:none;color:var(--ink);border-radius:6px;padding:3px 8px;cursor:pointer;white-space:nowrap}
+#hint{bottom:104px!important}
+#diff{position:fixed;z-index:16;right:16px;top:16px;bottom:70px;width:min(720px,calc(100vw - 32px));display:none;flex-direction:column;background:var(--card);border:1px solid color-mix(in srgb,var(--line) 30%,transparent);border-radius:10px;box-shadow:0 10px 36px rgb(0 0 0/.22)}
+#diff.on{display:flex}
+#diff header{display:flex;align-items:center;gap:8px;padding:10px 10px 8px 14px;border-bottom:1px solid color-mix(in srgb,var(--line) 15%,transparent)}
+#diff header b{flex:1;font:600 14px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+#diff header a,#diff header button{font:500 13px Inter,sans-serif;color:var(--ink);border:1px solid color-mix(in srgb,var(--line) 35%,transparent);background:none;border-radius:6px;padding:5px 9px;cursor:pointer;text-decoration:none;white-space:nowrap}
+#diff header .x{border:0;font-size:20px;line-height:1;padding:4px 8px;color:var(--mute)}
+#diff pre{margin:0;overflow:auto;flex:1;font:12px/1.5 ui-monospace,Menlo,monospace;padding:8px 0}
+#diff pre div{padding:0 14px;white-space:pre}
+#diff .ad{background:color-mix(in srgb,var(--acc) 16%,transparent)}
+#diff .rm{background:color-mix(in srgb,var(--rm) 14%,transparent)}
+#diff .hk{color:var(--mute);margin-top:6px}
+#diff .cm{font:600 12px Inter,sans-serif;padding:10px 14px 2px;color:var(--mute)}
+.n.sel{outline:2.5px solid var(--ink);outline-offset:2px}
+.dim .n:not(.hot){opacity:.28}
+.dim .n.open:not(.hot){opacity:.7}
+.n.new{opacity:0}
+svg#edges{position:absolute;left:0;top:0;z-index:50;overflow:visible;pointer-events:none;transition:opacity .2s}
+svg#edges.hide{opacity:0}
+.e{fill:none;stroke:var(--ink);stroke-opacity:.42;stroke-linecap:round}
+.e.br{stroke-opacity:.13}
+.gw{fill:var(--bg);stroke:var(--ink);stroke-width:1.5}
+.dim .gw:not(.hot){opacity:.2}
+.e.weak{stroke-opacity:.16;stroke-dasharray:3 4}
+.e.hot{stroke-opacity:.95}
+.dim .e:not(.hot){stroke-opacity:.08}
+.lb rect{fill:var(--bg);stroke:color-mix(in srgb,var(--line) 30%,transparent)}
+.lb text{fill:var(--ink);font:500 12px Inter,sans-serif}
+.dim .lb:not(.hot){opacity:.15}
+#tip{position:fixed;z-index:9;max-width:320px;background:var(--card);border:1px solid color-mix(in srgb,var(--line) 25%,transparent);border-radius:8px;padding:10px 12px;box-shadow:0 6px 24px rgb(0 0 0/.12);pointer-events:none;opacity:0;transition:opacity .12s}
+#tip.on{opacity:1}
+#tip b{display:block;font:600 15px/1.25 "Space Grotesk",Inter,sans-serif}
+#tip p{margin:4px 0 0;font-size:13px;line-height:1.4}
+#tip .m{color:var(--mute);font-size:12px;margin-top:6px}
+#tip code{font:12px/1.4 ui-monospace,Menlo,monospace;color:var(--mute);overflow-wrap:anywhere;display:block}
+#ui{position:fixed;right:16px;bottom:16px;display:flex;gap:8px;z-index:5}
+#ui button{font:500 14px Inter,sans-serif;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid color-mix(in srgb,var(--line) 35%,transparent);background:var(--card);color:var(--ink);cursor:pointer}
+#ui button:hover{border-color:var(--line)}
+#zin,#zout{min-width:40px;padding:0!important;font-size:20px!important}
+#zin{margin-right:6px}
+#ui button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#hint{position:fixed;left:16px;bottom:22px;color:var(--mute);font-size:13px;z-index:5;transition:opacity .4s}
+#load{position:fixed;inset:0;display:grid;place-items:center;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){.n,#world.ease,svg#edges{transition:none}}
+</style>
+</head>
+<body>
+<div id="load">Laying out…</div>
+<div id="stage"><div id="world"><svg id="edges"></svg></div></div>
+<div id="tip"></div>
+<div id="hint">Double-click a box to open it. Drag to move. Scroll or +/− to zoom. Right-click to ask. Pick a commit below to see what changed.</div>
+<div id="menu" role="menu"></div>
+<div id="ask" role="dialog" aria-label="Ask about this box"><header><b id="askT"></b><button id="askX" type="button" aria-label="Close">×</button></header><div class="log" id="askLog"></div><form id="askF"><input id="askI" autocomplete="off" placeholder="Ask about this…"><button type="submit">Ask</button></form></div>
+<div id="cap"><b id="capT"></b><span id="capM"></span><button id="openChg" type="button">Open changes</button></div>
+<div id="tl"><div id="lanes"><div class="lane" id="laneT"><span class="lbl">Claude</span><div id="tticks" class="ticks t" role="toolbar" aria-label="Claude turns"></div></div><div class="lane" id="laneC"><span class="lbl">Commits</span><div id="ticks" class="ticks" role="toolbar" aria-label="Commits"></div></div></div><button id="now" type="button" class="on" title="Back to the current code (Esc)">Now</button></div>
+<div id="diff" role="dialog" aria-label="Diff"><header><b id="diffT"></b><a id="diffEd" href="#" rel="noopener">Open in VS Code</a><button id="diffCp" type="button">Copy git command</button><button id="diffAsk" type="button">Ask</button><button class="x" id="diffX" type="button" aria-label="Close">×</button></header><pre id="diffB"></pre></div>
+<div id="ui"><button id="zout" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button><button id="zin" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button><select id="theme" aria-label="Colour theme" title="Colour theme (T)"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option><option value="pastel">Pastel</option><option value="blueprint">Blueprint</option><option value="neon">Neon</option></select><button id="fit" type="button" title="Fit (0)">Fit</button><button id="tidy" type="button">Tidy</button><button id="reset" type="button">Close all</button></div>
+<script>const DATA={"name":"Go Shell","generated":"2026-12-11","root":"world","open":["world"],"history":{"repoPath":"/Users/joshuahartwig/code/repos/codecrafters-shell-go","diffs":"diffs.json","commits":[{"h":"e338e602ac07a6852339954c9d3ff11715110e98","sh":"e338e60","a":"Josh Hartwig","d":"2026-06-01T21:05:48-05:00","s":"codecrafters submit [skip ci]","files":[],"out":0,"edges":{"add":[],"del":[]}},{"h":"af44159dd679e69ebe2b1c6e293caea61f54a975","sh":"af44159","a":"Josh Hartwig","d":"2026-06-01T21:07:53-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":3,"del":0,"st":"M","line":19}],"out":0,"edges":{"add":[],"del":[]}},{"h":"e26b78a6f378e32bcea1b287ad6fc62b4c4df6cd","sh":"e26b78a","a":"Josh Hartwig","d":"2026-06-03T19:05:39-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":8,"del":7,"st":"M","line":11}],"out":0,"edges":{"add":[],"del":[]}},{"h":"cdef83e31813e39c4b9e2b1a2a20e1c225f04bb6","sh":"cdef83e","a":"Josh Hartwig","d":"2026-06-03T19:31:39-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":43,"del":7,"st":"M","line":4}],"out":0,"edges":{"add":[],"del":[]}},{"h":"52e7a6bacd10ef6abaf0f81238c2796009397e1e","sh":"52e7a6b","a":"Josh Hartwig","d":"2026-06-03T19:32:04-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":0,"del":1,"st":"M","line":23}],"out":0,"edges":{"add":[],"del":[]}},{"h":"0feb553066e2c2b9593204d62f59bee71a8808a5","sh":"0feb553","a":"Josh Hartwig","d":"2026-06-03T19:32:32-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":1,"del":1,"st":"M","line":53}],"out":0,"edges":{"add":[],"del":[]}},{"h":"5270875e4dd1003d96527433c47d1feac77a833b","sh":"5270875","a":"Josh Hartwig","d":"2026-06-03T19:42:45-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":26,"del":11,"st":"M","line":18}],"out":0,"edges":{"add":[],"del":[]}},{"h":"fdddffdc0c92564d5578851ead901d668c1960a9","sh":"fdddffd","a":"Josh Hartwig","d":"2026-06-03T19:43:28-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":1,"del":1,"st":"M","line":73}],"out":0,"edges":{"add":[],"del":[]}},{"h":"afcc1f2ee0445e923e96902fda88bcf159b75d99","sh":"afcc1f2","a":"Josh Hartwig","d":"2026-06-04T19:23:26-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":65,"del":1,"st":"M","line":3}],"out":0,"edges":{"add":[],"del":[]}},{"h":"7648b302ef2d3f5145bb3969cd709b7ec3d4f2e4","sh":"7648b30","a":"Josh Hartwig","d":"2026-06-04T19:30:03-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":3,"del":4,"st":"M","line":92}],"out":0,"edges":{"add":[],"del":[]}},{"h":"c86bd585c1149f1511fdf8bfaab797ed07895656","sh":"c86bd58","a":"Josh Hartwig","d":"2026-06-04T19:50:50-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":15,"del":2,"st":"M","line":5}],"out":0,"edges":{"add":[],"del":[]}},{"h":"64b2778081e400e48436d3d71e82e2f704e6f850","sh":"64b2778","a":"Josh Hartwig","d":"2026-06-13T07:09:26-07:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":56,"del":70,"st":"M","line":12}],"out":0,"edges":{"add":[],"del":[]}},{"h":"23852d84cfc1c7b446b16ce5cddda71fc048a1e1","sh":"23852d8","a":"Josh Hartwig","d":"2026-06-16T19:40:32-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":2,"del":2,"st":"M","line":126}],"out":0,"edges":{"add":[],"del":[]}},{"h":"93cf06f9aad142f999847e10ad777346a6443ea0","sh":"93cf06f","a":"Josh Hartwig","d":"2026-06-16T19:52:11-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":3,"del":1,"st":"M","line":50}],"out":0,"edges":{"add":[],"del":[]}},{"h":"57aa9bd2782b1ec4698ca252f9c9a9976d7e85a8","sh":"57aa9bd","a":"Josh Hartwig","d":"2026-06-16T19:53:46-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":1,"del":1,"st":"M","line":56}],"out":0,"edges":{"add":[],"del":[]}},{"h":"48c48ad48a861e23a4631f91cc78b8cda9be3c7d","sh":"48c48ad","a":"Josh Hartwig","d":"2026-06-16T19:56:59-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":1,"del":1,"st":"M","line":98}],"out":0,"edges":{"add":[],"del":[]}},{"h":"541c271a2ed121a47379231a6aae08f017db80ec","sh":"541c271","a":"Josh Hartwig","d":"2026-06-16T20:21:21-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":8,"del":0,"st":"M","line":79}],"out":0,"edges":{"add":[],"del":[]}},{"h":"a4b9d96d08d81ffc288219e0a0b0009bb79608b9","sh":"a4b9d96","a":"Josh Hartwig","d":"2026-06-17T20:06:12-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/handlers.go","n":"start","add":19,"del":0,"st":"A","line":1},{"p":"app/main.go","n":"f:app/main.go","add":44,"del":29,"st":"M","line":3}],"out":0,"edges":{"add":[],"del":[]}},{"h":"597b24690f4c127154f11713ed97b4b450d736c8","sh":"597b246","a":"Josh Hartwig","d":"2026-06-21T11:10:57-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/handlers.go","n":"start","add":0,"del":19,"st":"D","line":0},{"p":"app/main.go","n":"f:app/main.go","add":4,"del":155,"st":"M","line":1},{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":108,"del":0,"st":"A","line":1},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":128,"del":0,"st":"A","line":1}],"out":3,"edges":{"add":[["f:app/main.go","f:internal/shell/shell.go"]],"del":[]}},{"h":"ed0e5fa4f0122d17c917b731bd8d8d1ef621de9c","sh":"ed0e5fa","a":"Josh Hartwig","d":"2026-06-21T18:49:12-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":10,"del":0,"st":"M","line":98}],"out":0,"edges":{"add":[],"del":[]}},{"h":"9d9b8666565472dde448588e47c6fd80df7e2fb1","sh":"9d9b866","a":"Josh Hartwig","d":"2026-06-21T20:06:50-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":0,"del":42,"st":"M","line":3},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":6,"del":2,"st":"M","line":55}],"out":0,"edges":{"add":[],"del":[]}},{"h":"ebc9cfc2a33c370ceeccfebf0f4de6b5a1381751","sh":"ebc9cfc","a":"Josh Hartwig","d":"2026-06-25T18:55:50-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":9,"del":6,"st":"M","line":61}],"out":0,"edges":{"add":[],"del":[]}},{"h":"b1ac69e4a2691407581ed9d8d36b2de42e935eca","sh":"b1ac69e","a":"Josh Hartwig","d":"2026-06-25T18:56:31-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":0,"del":1,"st":"M","line":80}],"out":0,"edges":{"add":[],"del":[]}},{"h":"da026e611ae4c8ba3c4ef069de43a1ddc8c396e9","sh":"da026e6","a":"Josh Hartwig","d":"2026-06-25T19:23:31-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":6,"del":3,"st":"M","line":22}],"out":0,"edges":{"add":[],"del":[]}},{"h":"bdfd9ff5f3a84b9938f892b96ad5089027700098","sh":"bdfd9ff","a":"Josh Hartwig","d":"2026-06-29T22:15:09-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":1,"del":4,"st":"M","line":24}],"out":2,"edges":{"add":[],"del":[]}},{"h":"7d1af601cab1319f8c80ba24fbbe6f0f298f2cd7","sh":"7d1af60","a":"Josh Hartwig","d":"2026-07-10T10:35:16-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":51,"del":4,"st":"M","line":74}],"out":1,"edges":{"add":[],"del":[]}},{"h":"5d94b8441dd27c548879f0bd8dc7f9e5a099a68c","sh":"5d94b84","a":"Josh Hartwig","d":"2026-07-10T11:17:38-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":7,"del":7,"st":"M","line":75}],"out":1,"edges":{"add":[],"del":[]}},{"h":"7b8c8859a8a51b7d92095fd5aa7413768dc7323b","sh":"7b8c885","a":"Josh Hartwig","d":"2026-07-10T13:30:23-05:00","s":"switching to parse for command and args","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":17,"del":6,"st":"M","line":68}],"out":0,"edges":{"add":[],"del":[]}},{"h":"5b16f9173df9494a69481d54c14c2d3dfcb79584","sh":"5b16f91","a":"Josh Hartwig","d":"2026-07-10T13:53:35-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":6,"del":2,"st":"M","line":23},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":11,"del":33,"st":"M","line":44}],"out":1,"edges":{"add":[],"del":[]}},{"h":"fcf34a4cea90c5125ea03b34c89880420677682a","sh":"fcf34a4","a":"Josh Hartwig","d":"2026-07-10T20:19:24-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":1,"del":1,"st":"M","line":24},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":2,"del":0,"st":"M","line":142}],"out":1,"edges":{"add":[],"del":[]}},{"h":"49aa64b62ad0e091cdba4b8f2f2bcd1666328a04","sh":"49aa64b","a":"Josh Hartwig","d":"2026-07-11T19:40:45-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":25,"del":2,"st":"M","line":126}],"out":2,"edges":{"add":[],"del":[]}},{"h":"5a4ab6b3ed3801ab078f52ea975597d87e4a016b","sh":"5a4ab6b","a":"Josh Hartwig","d":"2026-07-12T16:59:14-05:00","s":"working doublequotes","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":8,"del":0,"st":"M","line":122}],"out":0,"edges":{"add":[],"del":[]}},{"h":"442a5a47051242ee928ad4ed5edc0b7b0f8591ef","sh":"442a5a4","a":"Josh Hartwig","d":"2026-07-13T20:14:12-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":12,"del":5,"st":"M","line":124}],"out":1,"edges":{"add":[],"del":[]}},{"h":"89f97c910823d6722b3ff4fa4526711d5e56a0e3","sh":"89f97c9","a":"Josh Hartwig","d":"2026-07-13T20:15:47-05:00","s":"codecrafters submit [skip ci]","files":[],"out":0,"edges":{"add":[],"del":[]}},{"h":"3eb06142a6eb020c38a1b16640d76200a4af48e6","sh":"3eb0614","a":"Josh Hartwig","d":"2026-07-14T15:19:32-05:00","s":"shifting to escapemode boolean","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":4,"del":0,"st":"M","line":137}],"out":1,"edges":{"add":[],"del":[]}},{"h":"b47156832ec149076b0b3f54fa2105304fa90584","sh":"b471568","a":"Josh Hartwig","d":"2026-07-14T20:03:48-05:00","s":"passing most tests for escaping in double q","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":19,"del":9,"st":"M","line":130}],"out":1,"edges":{"add":[],"del":[]}},{"h":"dc9498b4a0a213a569d4890edc442e17b80df021","sh":"dc9498b","a":"Josh Hartwig","d":"2026-07-14T20:09:03-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":9,"del":1,"st":"M","line":135}],"out":0,"edges":{"add":[],"del":[]}},{"h":"c74b31c364b112a5fe811b350950892a337ea645","sh":"c74b31c","a":"Josh Hartwig","d":"2026-07-14T20:18:07-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":2,"del":1,"st":"M","line":166}],"out":2,"edges":{"add":[],"del":[]}},{"h":"83c38e73dca417749f818fd16cded5300cdf8966","sh":"83c38e7","a":"Josh Hartwig","d":"2026-07-20T11:23:05-05:00","s":"added cmd and pipeline structs to support splitting cmd and args","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":39,"del":0,"st":"M","line":2}],"out":1,"edges":{"add":[],"del":[]}},{"h":"5f3b0960513dc1eccc64abcd0b8153e7efc987c0","sh":"5f3b096","a":"Josh Hartwig","d":"2026-07-30T16:52:51-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":2,"del":2,"st":"M","line":11},{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":36,"del":11,"st":"M","line":1},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":85,"del":55,"st":"M","line":11}],"out":3,"edges":{"add":[],"del":[]}},{"h":"523b6d3b78cc50891d5d8f8db3974b32a9a6d74c","sh":"523b6d3","a":"Josh Hartwig","d":"2026-07-30T17:58:29-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":6,"del":6,"st":"M","line":108}],"out":1,"edges":{"add":[],"del":[]}},{"h":"336878b3c2f25897e00a4ccfcaecebe5ce30dea7","sh":"336878b","a":"Josh Hartwig","d":"2026-07-30T19:06:58-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":16,"del":5,"st":"M","line":108}],"out":1,"edges":{"add":[],"del":[]}},{"h":"21a5ae8877c3abc42e43d06f2b320b27ce1299ea","sh":"21a5ae8","a":"Josh Hartwig","d":"2026-07-31T16:40:45-05:00","s":"fixed piping issue","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":3,"del":0,"st":"M","line":83},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":13,"del":11,"st":"M","line":2}],"out":1,"edges":{"add":[],"del":[]}},{"h":"423be31043487024f5fc3f763fd74a80c15b02cc","sh":"423be31","a":"Josh Hartwig","d":"2026-07-31T17:05:57-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":1,"del":3,"st":"M","line":30},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":6,"del":12,"st":"M","line":86}],"out":1,"edges":{"add":[],"del":[]}},{"h":"cb542d12ea714439f6d30dbbde6e7fa9657e7c93","sh":"cb542d1","a":"Josh Hartwig","d":"2026-08-01T21:48:50-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":3,"del":3,"st":"M","line":19},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":47,"del":10,"st":"M","line":11}],"out":2,"edges":{"add":[],"del":[]}},{"h":"116e6e1d9e60d8d1b225b6f036d0fd6b41434a38","sh":"116e6e1","a":"Josh Hartwig","d":"2026-08-02T13:36:50-05:00","s":"codecrafters submit [skip ci]","files":[],"out":0,"edges":{"add":[],"del":[]}},{"h":"147bcdc3bbff9af515a52770a55f6df8d5e153a3","sh":"147bcdc","a":"Josh Hartwig","d":"2026-08-02T21:35:40-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":3,"del":0,"st":"M","line":113}],"out":0,"edges":{"add":[],"del":[]}},{"h":"7f12982f16c4583f7c27988cbc81fed903ef597c","sh":"7f12982","a":"Josh Hartwig","d":"2026-08-03T10:43:21-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":1,"del":0,"st":"M","line":332}],"out":0,"edges":{"add":[],"del":[]}},{"h":"fd5c6884813954dd059f41883cc368a7271419ae","sh":"fd5c688","a":"Josh Hartwig","d":"2026-08-03T20:33:40-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":27,"del":3,"st":"M","line":8}],"out":5,"edges":{"add":[],"del":[]}},{"h":"899eb500793933e396d50de70915c482ddd0c648","sh":"899eb50","a":"Josh Hartwig","d":"2026-08-03T21:04:46-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":12,"del":8,"st":"M","line":4},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":5,"del":4,"st":"M","line":328}],"out":4,"edges":{"add":[],"del":[]}},{"h":"d262bb962604208c16b532b3f1833ef130daaffc","sh":"d262bb9","a":"Josh Hartwig","d":"2026-08-04T19:35:14-05:00","s":"codecrafters submit [skip ci]","files":[],"out":0,"edges":{"add":[],"del":[]}},{"h":"ad2c58f3c1c7446a24bd76939fcb029bdcf0570c","sh":"ad2c58f","a":"Josh Hartwig","d":"2026-08-04T19:52:22-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":7,"del":8,"st":"M","line":150}],"out":2,"edges":{"add":[],"del":[]}},{"h":"e448de1dda2867dcab3d62fc4fe03454dda41d43","sh":"e448de1","a":"Josh Hartwig","d":"2026-08-06T18:49:50-05:00","s":"all tests passing implementing 2>","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":18,"del":10,"st":"M","line":33}],"out":1,"edges":{"add":[],"del":[]}},{"h":"198ec6c5fa4386e44a1548f93c16d7f430a61920","sh":"198ec6c","a":"Josh Hartwig","d":"2026-08-12T19:20:39-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":88,"del":35,"st":"M","line":33}],"out":4,"edges":{"add":[],"del":[]}},{"h":"8167d61a76680952ad1a6b986aeb800df2574766","sh":"8167d61","a":"Josh Hartwig","d":"2026-08-12T19:36:00-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":27,"del":20,"st":"M","line":35},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":0,"del":2,"st":"M","line":397}],"out":0,"edges":{"add":[],"del":[]}},{"h":"807a168655be7a60cdea22b86f036b40af835f57","sh":"807a168","a":"Josh Hartwig","d":"2026-08-14T16:23:27-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":24,"del":51,"st":"M","line":7},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":16,"del":9,"st":"M","line":18}],"out":4,"edges":{"add":[],"del":[]}},{"h":"5a1d5de0faff70b7b53dc98c929713cf045c8331","sh":"5a1d5de","a":"Josh Hartwig","d":"2026-08-14T17:06:05-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":10,"del":12,"st":"M","line":56}],"out":0,"edges":{"add":[],"del":[]}},{"h":"1ccfc0072754e9ce478363e50eecd083061055e5","sh":"1ccfc00","a":"Josh Hartwig","d":"2026-08-15T12:42:59-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":39,"del":8,"st":"M","line":33}],"out":1,"edges":{"add":[],"del":[]}},{"h":"600ecc068077ea69583851e02a62934a84ff6ff9","sh":"600ecc0","a":"Josh Hartwig","d":"2026-08-15T13:54:53-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":13,"del":10,"st":"M","line":1}],"out":1,"edges":{"add":[],"del":[]}},{"h":"a3c45598b16dc395bfe0370cedf5d6adb7897a4c","sh":"a3c4559","a":"Josh Hartwig","d":"2026-08-15T17:02:25-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":0,"del":12,"st":"M","line":26},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":32,"del":21,"st":"M","line":37}],"out":1,"edges":{"add":[],"del":[]}},{"h":"7d3c23b1aba72541f076a3b29fc9059c9f97114d","sh":"7d3c23b","a":"Josh Hartwig","d":"2026-08-31T15:38:21-05:00","s":"added trie data structure","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":5,"del":2,"st":"M","line":104}],"out":2,"edges":{"add":[],"del":[]}},{"h":"03fe3a3a0a93a116f37f9d7488594ea39b6683ef","sh":"03fe3a3","a":"Josh Hartwig","d":"2026-09-07T12:19:03-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"app/main.go","n":"f:app/main.go","add":1,"del":1,"st":"M","line":12},{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":92,"del":0,"st":"A","line":1},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":27,"del":3,"st":"M","line":10}],"out":3,"edges":{"add":[["f:internal/shell/shell.go","f:internal/keylistener/keylistener.go"]],"del":[]}},{"h":"40eb3859e4acef08deda783e878b282f59d14da9","sh":"40eb385","a":"Josh Hartwig","d":"2026-09-07T12:34:22-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":1,"del":1,"st":"M","line":59}],"out":0,"edges":{"add":[],"del":[]}},{"h":"4b7d5e9e2d67130e0d37a6b76bee8aadc8be6468","sh":"4b7d5e9","a":"Josh Hartwig","d":"2026-09-07T13:00:56-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":1,"del":1,"st":"M","line":59}],"out":0,"edges":{"add":[],"del":[]}},{"h":"02f92eda0109e8ead451c203ab93cc59983a3013","sh":"02f92ed","a":"Josh Hartwig","d":"2026-09-07T15:05:52-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":57,"del":0,"st":"M","line":6}],"out":0,"edges":{"add":[],"del":[]}},{"h":"15d06806ec08acbbe27bff8e9b82b1a35ca53791","sh":"15d0680","a":"Josh Hartwig","d":"2026-09-07T21:59:10-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/interceptor.go","n":"f:internal/shell/interceptor.go","add":26,"del":0,"st":"A","line":1},{"p":"internal/shell/parser.go","n":"f:internal/shell/parser.go","add":110,"del":0,"st":"A","line":1},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":0,"del":132,"st":"M","line":17}],"out":6,"edges":{"add":[],"del":[]}},{"h":"edd22a2dfed72a568ac8f308a5450a0097fca03b","sh":"edd22a2","a":"Josh Hartwig","d":"2026-09-09T15:46:00-04:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":52,"del":9,"st":"M","line":6}],"out":1,"edges":{"add":[],"del":[]}},{"h":"b025c67539ab31076273cfa7923dc36521b57181","sh":"b025c67","a":"Josh Hartwig","d":"2026-09-09T15:50:46-04:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":1,"del":1,"st":"M","line":103}],"out":0,"edges":{"add":[],"del":[]}},{"h":"60523caf23d3657ea4aba3b91c22cd442cbd295d","sh":"60523ca","a":"Josh Hartwig","d":"2026-09-09T20:00:34-04:00","s":"added lcp support","files":[],"out":3,"edges":{"add":[],"del":[]}},{"h":"6b8e0b4dc3238aca02a1ffd3824f0a74227ab301","sh":"6b8e0b4","a":"Josh Hartwig","d":"2026-09-09T20:12:21-04:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":3,"del":0,"st":"M","line":9}],"out":2,"edges":{"add":[],"del":[]}},{"h":"e3cadcfdbc2d02cb535ea0d99b0327917d367d00","sh":"e3cadcf","a":"Josh Hartwig","d":"2026-10-11T14:27:13+07:00","s":"updated","files":[{"p":"internal/completion/command.go","n":"f:internal/completion/command.go","add":1,"del":1,"st":"R","from":"internal/completions/completions.go","line":1},{"p":"internal/completion/command_test.go","n":"complete","add":1,"del":1,"st":"R","from":"internal/completions/completions_test.go","line":1},{"p":"internal/completion/path.go","n":"f:internal/completion/path.go","add":17,"del":0,"st":"A","line":1},{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":15,"del":6,"st":"M","line":9},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":3,"del":3,"st":"M","line":13}],"out":0,"edges":{"add":[["f:internal/keylistener/keylistener.go","f:internal/completion/command.go"],["f:internal/shell/shell.go","f:internal/completion/command.go"]],"del":[]}},{"h":"27cf65655f79a75dce0b845cea6291d356245733","sh":"27cf656","a":"Josh Hartwig","d":"2026-10-13T11:14:58+07:00","s":"updated to use const for \\n \\r","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":12,"del":8,"st":"M","line":42},{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":4,"del":2,"st":"M","line":47}],"out":0,"edges":{"add":[],"del":[]}},{"h":"08c55abb39a3b3843c0494926c192222cce059cd","sh":"08c55ab","a":"Josh Hartwig","d":"2026-10-23T16:31:55-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/completion/path.go","n":"f:internal/completion/path.go","add":12,"del":3,"st":"M","line":5},{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":51,"del":32,"st":"M","line":15},{"p":"internal/keylistener/keylistener_test.go","n":"editor","add":46,"del":0,"st":"A","line":1},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":1,"del":1,"st":"M","line":148},{"p":"internal/tokenizer/tokenizer.go","n":"f:internal/tokenizer/tokenizer.go","add":38,"del":0,"st":"A","line":1}],"out":0,"edges":{"add":[["f:internal/shell/shell.go","f:internal/completion/path.go"]],"del":[]}},{"h":"b67468f90df3be8c7b5eb02ec83a64c6d4811aab","sh":"b67468f","a":"Josh Hartwig","d":"2026-10-24T11:57:49-05:00","s":"updated param in completefilename to filename instead of prefix","files":[{"p":"internal/completion/path.go","n":"f:internal/completion/path.go","add":2,"del":2,"st":"M","line":5}],"out":0,"edges":{"add":[],"del":[]}},{"h":"a5c5c77b7b515272fa58c302ac1654082e7294c7","sh":"a5c5c77","a":"Josh Hartwig","d":"2026-11-04T18:58:02-06:00","s":"fixed file completion but command completion not working","files":[{"p":"internal/completion/path.go","n":"f:internal/completion/path.go","add":25,"del":8,"st":"M","line":1},{"p":"internal/completion/path_test.go","n":"complete","add":7,"del":0,"st":"A","line":1},{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":23,"del":9,"st":"M","line":76},{"p":"internal/tokenizer/tokenizer.go","n":"f:internal/tokenizer/tokenizer.go","add":0,"del":31,"st":"M","line":5}],"out":0,"edges":{"add":[],"del":[]}},{"h":"cf5f17a3d1d2b4781496e0ca7bef896d79d3ab98","sh":"cf5f17a","a":"Josh Hartwig","d":"2026-11-07T13:33:33-06:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":39,"del":41,"st":"M","line":24}],"out":1,"edges":{"add":[],"del":[]}},{"h":"1b4cd9df85570988f88116de8b4121434423b08c","sh":"1b4cd9d","a":"Josh Hartwig","d":"2026-11-07T13:45:34-06:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/completion/path.go","n":"f:internal/completion/path.go","add":0,"del":3,"st":"M","line":1},{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":3,"del":1,"st":"M","line":74},{"p":"internal/keylistener/testdata/a/mai.txt","n":"editor","add":0,"del":0,"st":"A"},{"p":"internal/keylistener/testdata/a/main.txt","n":"editor","add":0,"del":0,"st":"A"}],"out":0,"edges":{"add":[],"del":[]}},{"h":"42dd03ae38c64354c42c2256bc79145b66f23cbb","sh":"42dd03a","a":"Josh Hartwig","d":"2026-11-07T14:35:39-06:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/completion/path.go","n":"f:internal/completion/path.go","add":6,"del":16,"st":"M","line":3},{"p":"internal/keylistener/testdata/b/test.txt","n":"editor","add":0,"del":0,"st":"A"}],"out":0,"edges":{"add":[],"del":[]}},{"h":"25ed834e8d34bb4cda953faa3f3f74c4d948c611","sh":"25ed834","a":"Josh Hartwig","d":"2026-11-07T16:20:08-06:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/completion/path.go","n":"f:internal/completion/path.go","add":17,"del":8,"st":"M","line":4},{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":6,"del":3,"st":"M","line":6}],"out":0,"edges":{"add":[],"del":[]}},{"h":"1d4903ba29d5a684192f6cd152f0283f99f47bdc","sh":"1d4903b","a":"Josh Hartwig","d":"2026-11-07T19:13:16-06:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/completion/path.go","n":"f:internal/completion/path.go","add":13,"del":16,"st":"M","line":1},{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":1,"del":1,"st":"M","line":101}],"out":0,"edges":{"add":[],"del":[]}},{"h":"96983825169ca483c70041a3efad2094c78a3aa9","sh":"9698382","a":"Josh Hartwig","d":"2026-11-07T19:34:47-06:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":9,"del":6,"st":"M","line":80},{"p":"internal/keylistener/keylistener_test.go","n":"editor","add":1,"del":1,"st":"M","line":38}],"out":0,"edges":{"add":[],"del":[]}},{"h":"4210d833f48d093ef6e3709f2e3cc6712460de26","sh":"4210d83","a":"Josh Hartwig","d":"2026-11-07T19:53:13-06:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":20,"del":26,"st":"M","line":77}],"out":0,"edges":{"add":[],"del":[]}},{"h":"bb14fa81d123155024a9776810006b8352447380","sh":"bb14fa8","a":"Josh Hartwig","d":"2026-11-07T20:19:18-06:00","s":"codecrafters submit [skip ci]","files":[],"out":0,"edges":{"add":[],"del":[]}},{"h":"6df1a05ba27cfc8f6da43eb69e8f344c60c01473","sh":"6df1a05","a":"Josh Hartwig","d":"2026-11-07T20:31:12-06:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":5,"del":0,"st":"M","line":81},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":1,"del":22,"st":"M","line":1}],"out":0,"edges":{"add":[],"del":[]}},{"h":"b66f9f6c9626f1faf3ae2e93ed6de2db487013e0","sh":"b66f9f6","a":"Josh Hartwig","d":"2026-11-07T20:31:49-06:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":1,"del":1,"st":"M","line":82},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":1,"del":1,"st":"M","line":132}],"out":0,"edges":{"add":[],"del":[]}},{"h":"d40b0e7eeca620de8abf8fff86939e407f9f58f9","sh":"d40b0e7","a":"Josh Hartwig","d":"2026-11-07T20:44:13-06:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":6,"del":1,"st":"M","line":82}],"out":1,"edges":{"add":[],"del":[]}},{"h":"b2685476b93a46798f44c822a4b7a7566e480ac3","sh":"b268547","a":"Josh Hartwig","d":"2026-11-07T20:54:42-06:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":3,"del":3,"st":"M","line":84}],"out":0,"edges":{"add":[],"del":[]}},{"h":"c46edfa3d94f5195b0b8b0380e447af40f9e1d2a","sh":"c46edfa","a":"Josh Hartwig","d":"2026-11-11T14:32:58-06:00","s":"added basic completer details","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":19,"del":12,"st":"M","line":23},{"p":"internal/keylistener/keylistener_test.go","n":"editor","add":29,"del":0,"st":"M","line":1},{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":7,"del":1,"st":"M","line":39},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":30,"del":30,"st":"M","line":17}],"out":4,"edges":{"add":[],"del":[]}},{"h":"d104995cfaeb700a90f7f5562a92db6a0f46308e","sh":"d104995","a":"Josh Hartwig","d":"2026-11-27T15:40:46-06:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":4,"del":2,"st":"M","line":28},{"p":"internal/keylistener/keylistener_test.go","n":"editor","add":2,"del":1,"st":"M","line":51},{"p":"internal/shell/handlers.go","n":"f:internal/shell/handlers.go","add":39,"del":7,"st":"M","line":84},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":5,"del":1,"st":"M","line":24},{"p":"internal/tokenizer/tokenizer.go","n":"f:internal/tokenizer/tokenizer.go","add":14,"del":3,"st":"M","line":1}],"out":4,"edges":{"add":[],"del":[]}},{"h":"f1e475ae854c799a79776b6dc0dd0e92b93fe9d7","sh":"f1e475a","a":"Josh Hartwig","d":"2026-11-29T16:16:04-06:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":66,"del":24,"st":"M","line":6},{"p":"internal/keylistener/keylistener_test.go","n":"editor","add":1,"del":1,"st":"M","line":52},{"p":"internal/shell/shell.go","n":"f:internal/shell/shell.go","add":2,"del":2,"st":"M","line":147}],"out":1,"edges":{"add":[],"del":[]}},{"h":"086d2050c020faa0d48d45fadc50b665420a83a5","sh":"086d205","a":"Josh Hartwig","d":"2026-11-30T12:18:41-06:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":1,"del":1,"st":"M","line":111}],"out":0,"edges":{"add":[],"del":[]}},{"h":"72d48fe27421687a930850b7a50822fbc5c5f00a","sh":"72d48fe","a":"Josh Hartwig","d":"2026-11-30T14:23:30-06:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":4,"del":3,"st":"M","line":21}],"out":1,"edges":{"add":[],"del":[]}},{"h":"1ec88e72a35ab284c66bbe2cff1f2adf96f5d008","sh":"1ec88e7","a":"Josh Hartwig","d":"2026-11-30T16:15:25-06:00","s":"codecrafters submit [skip ci]","files":[],"out":1,"edges":{"add":[],"del":[]}},{"h":"49899425913ce2887e6fc56f7b41596f2402b79b","sh":"4989942","a":"Josh Hartwig","d":"2026-11-30T20:36:21-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":3,"del":3,"st":"M","line":128}],"out":0,"edges":{"add":[],"del":[]}},{"h":"ef19c59d6c2580bb264e9df3b71c5b409dd94a99","sh":"ef19c59","a":"Josh Hartwig","d":"2026-11-30T21:39:33-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":2,"del":1,"st":"M","line":128}],"out":0,"edges":{"add":[],"del":[]}},{"h":"6203ec970ba7a452973944e899a0ec4c6e128bfc","sh":"6203ec9","a":"Josh Hartwig","d":"2026-11-30T21:41:06-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":1,"del":1,"st":"M","line":129}],"out":0,"edges":{"add":[],"del":[]}},{"h":"d128885340508fe4a89ace074e2846eb1e090322","sh":"d128885","a":"Josh Hartwig","d":"2026-11-30T22:02:07-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":1,"del":0,"st":"M","line":129},{"p":"internal/tokenizer/tokenizer.go","n":"f:internal/tokenizer/tokenizer.go","add":2,"del":0,"st":"M","line":16}],"out":0,"edges":{"add":[],"del":[]}},{"h":"190e93534ac065bb0692afb5d091974db77b6c42","sh":"190e935","a":"Josh Hartwig","d":"2026-11-30T23:20:38-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":26,"del":5,"st":"M","line":33},{"p":"internal/keylistener/keylistener_test.go","n":"editor","add":39,"del":0,"st":"M","line":74}],"out":1,"edges":{"add":[],"del":[]}},{"h":"31fdb81d03c8ce11e559ce1c62d4a9fd3cb3dee1","sh":"31fdb81","a":"Josh Hartwig","d":"2026-12-03T19:13:49-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":17,"del":8,"st":"M","line":2}],"out":1,"edges":{"add":[],"del":[]}},{"h":"ef7b14b14836b7dbd2dc17d7540c97e0fd5f1335","sh":"ef7b14b","a":"Josh Hartwig","d":"2026-12-03T19:18:26-05:00","s":"codecrafters submit [skip ci]","files":[{"p":"internal/keylistener/keylistener.go","n":"f:internal/keylistener/keylistener.go","add":1,"del":0,"st":"M","line":147}],"out":0,"edges":{"add":[],"del":[]}}],"turns":[]},"source":"source.json","nodes":[{"id":"world","parent":null,"name":"Go Shell","summary":"","kind":"world","depth":0,"files":9,"lines":1142},{"id":"user","parent":"world","name":"User","summary":"Types commands at the terminal","kind":"actor","depth":1,"files":0,"lines":0},{"id":"sys","parent":"world","name":"Go Shell","summary":"POSIX-style shell with tab completion","kind":"system","depth":1,"files":9,"lines":1142},{"id":"start","parent":"sys","name":"Startup","summary":"Builds the shell, starts the loop","kind":"group","depth":2,"paths":["app/"],"files":1,"lines":17},{"id":"input","parent":"sys","name":"Input","summary":"Reads keystrokes, completes what you type","kind":"container","depth":2,"files":3,"lines":418},{"id":"editor","parent":"input","name":"Line editor","summary":"Raw keys, tab, redraw, backspace","kind":"group","depth":3,"paths":["internal/keylistener/"],"files":1,"lines":272},{"id":"complete","parent":"input","name":"Completion","summary":"Command trie and filename matches","kind":"group","depth":3,"paths":["internal/completion/"],"files":2,"lines":146},{"id":"run","parent":"sys","name":"Execution","summary":"Parses lines, runs pipelines and builtins","kind":"container","depth":2,"files":5,"lines":707},{"id":"parse","parent":"run","name":"Parser","summary":"Splits lines, handles quotes and escapes","kind":"group","depth":3,"paths":["internal/"],"files":2,"lines":132},{"id":"core","parent":"run","name":"Runner","summary":"Pipelines, redirects, PATH lookup, exec","kind":"group","depth":3,"paths":["internal/shell/"],"files":2,"lines":443},{"id":"builtins","parent":"run","name":"Builtins","summary":"exit, echo, pwd, type, cd, complete","kind":"group","depth":3,"paths":["internal/shell/"],"files":1,"lines":132},{"id":"outside","parent":"world","name":"Operating system","summary":"What the shell leans on","kind":"outside","depth":1,"files":0,"lines":0},{"id":"ext-progs","parent":"outside","name":"Programs","summary":"Executables found on PATH","kind":"external","depth":2,"files":0,"lines":0},{"id":"ext-term","parent":"outside","name":"Terminal","summary":"Raw mode via golang.org/x/term","kind":"external","depth":2,"files":0,"lines":0},{"id":"ext-fs","parent":"outside","name":"Filesystem","summary":"Directories, redirect targets, cwd","kind":"external","depth":2,"files":0,"lines":0},{"id":"f:app/main.go","parent":"start","name":"main","summary":"Entry point: new shell on stdin/stdout, keystroke mode.","kind":"file","path":"app/main.go","lines":17,"depth":3,"files":1},{"id":"f:internal/completion/command.go","parent":"complete","name":"command","summary":"Trie of command names; prefix search, common prefix.","kind":"file","path":"internal/completion/command.go","lines":109,"depth":4,"files":1},{"id":"f:internal/completion/path.go","parent":"complete","name":"path","summary":"Filename completion relative to current directory.","kind":"file","path":"internal/completion/path.go","lines":37,"depth":4,"files":1},{"id":"f:internal/keylistener/keylistener.go","parent":"editor","name":"keylistener","summary":"Raw-mode line editing, tab completion, custom completers.","kind":"file","path":"internal/keylistener/keylistener.go","lines":272,"depth":4,"files":1},{"id":"f:internal/shell/handlers.go","parent":"builtins","name":"handlers","summary":"Builtin commands: exit, pwd, echo, type, cd, complete.","kind":"file","path":"internal/shell/handlers.go","lines":132,"depth":4,"files":1},{"id":"f:internal/shell/interceptor.go","parent":"core","name":"interceptor","summary":"Writer wrapper tracking last byte for newline fixes.","kind":"file","path":"internal/shell/interceptor.go","lines":27,"depth":4,"files":1},{"id":"f:internal/shell/shell.go","parent":"core","name":"shell","summary":"Shell state, pipeline building, redirection, running commands.","kind":"file","path":"internal/shell/shell.go","lines":416,"depth":4,"files":1},{"id":"f:internal/shell/parser.go","parent":"parse","name":"shell/parser","summary":"Splits input into words, honouring quotes and backslashes.","kind":"file","path":"internal/shell/parser.go","lines":111,"depth":4,"files":1},{"id":"f:internal/tokenizer/tokenizer.go","parent":"parse","name":"tokenizer/tokenizer","summary":"Token types only; not used yet.","kind":"file","path":"internal/tokenizer/tokenizer.go","lines":21,"depth":4,"files":1}],"edges":[{"s":"f:app/main.go","t":"f:internal/shell/shell.go","w":11,"l":["calls"]},{"s":"f:internal/completion/path.go","t":"ext-fs","w":1,"l":["files"]},{"s":"f:internal/keylistener/keylistener.go","t":"f:internal/completion/command.go","w":11,"l":["calls"]},{"s":"f:internal/keylistener/keylistener.go","t":"ext-progs","w":1,"l":["exec"]},{"s":"f:internal/keylistener/keylistener.go","t":"ext-term","w":1,"l":["raw mode"]},{"s":"f:internal/shell/handlers.go","t":"ext-fs","w":1,"l":["files"]},{"s":"f:internal/shell/shell.go","t":"f:internal/completion/command.go","w":11,"l":["builds trie"]},{"s":"f:internal/shell/shell.go","t":"f:internal/completion/path.go","w":11,"l":["calls"]},{"s":"f:internal/shell/shell.go","t":"f:internal/keylistener/keylistener.go","w":11,"l":["reads line"]},{"s":"f:internal/shell/shell.go","t":"ext-progs","w":1,"l":["exec"]},{"s":"f:internal/shell/shell.go","t":"ext-fs","w":1,"l":["files"]},{"s":"user","t":"ext-term","w":10,"l":["keystrokes"]},{"s":"f:internal/shell/shell.go","t":"f:internal/shell/parser.go","w":10,"l":["calls"]},{"s":"f:internal/shell/shell.go","t":"f:internal/shell/handlers.go","w":10,"l":["dispatch"]},{"s":"f:internal/shell/handlers.go","t":"f:internal/shell/shell.go","w":10,"l":["calls"]}]}</script>
+<script src="https://cdn.jsdelivr.net/npm/elkjs@0.9.3/lib/elk.bundled.js"></script>
+<script>
+{
+const D = DATA, elk = new ELK();
+const N = new Map(D.nodes.map((n) => [n.id, n]));
+const kids = new Map();
+for (const n of D.nodes) if (n.parent) (kids.get(n.parent) || kids.set(n.parent, []).get(n.parent)).push(n.id);
+const chain = (id) => { const c = []; for (let n = N.get(id); n; n = N.get(n.parent)) c.unshift(n.id); return c; };
+const chains = new Map(D.nodes.map((n) => [n.id, chain(n.id)]));
+const KEY = "atlas:" + D.name;
+let open = new Set([D.root, ...D.open]);
+// Boxes always start closed. What's remembered is where you put things: positions relative to the parent box.
+let placed = {};
+try { placed = JSON.parse(localStorage.getItem(KEY + ":placed") || "{}") || {}; } catch {}
+const save = () => { try { localStorage.setItem(KEY + ":placed", JSON.stringify(placed)); } catch {} };
+const canOpen = (id) => (kids.get(id) || []).length > 0;
+const isOpen = (id) => open.has(id) && canOpen(id);
+const visible = (id) => chains.get(id).slice(0, -1).every(isOpen);
+// The box an edge end is drawn at: the first closed box on the way down to it.
+const rep = (id) => { for (const a of chains.get(id)) if (!isOpen(a)) return a; return id; };
+const BANDS = 8, bandOf = new Map();
+for (const n of D.nodes) { const c = chains.get(n.id), k = c[Math.min(3, c.length - 1)]; if (!bandOf.has(k)) bandOf.set(k, bandOf.size % BANDS); bandOf.set(n.id, bandOf.get(k)); }
+const zone = (id) => chains.get(id)[Math.min(2, chains.get(id).length - 1)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const kilo = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n));
+
+const wide = new Set(); // tables showing every column
+const TROWS = 4;
+function size(n) {
+  if (n.kind === "table") { const c = n.columns.length, rows = wide.has(n.id) ? c : Math.min(c, TROWS) + (c > TROWS ? 1 : 0); return [230, 34 + rows * 20 + 8]; }
+  if (n.kind === "file") return [Math.min(260, Math.max(120, n.name.length * 7.3 + 26)), 36];
+  if (n.kind === "actor") return [Math.max(120, n.name.length * 10 + 48), 40];
+  if (n.kind === "external") return [184, 66];
+  return [214, 76];
+}
+function graph() {
+  // layout edges: every code edge becomes an edge between two children of their lowest open common box
+  const ledges = new Map();
+  for (const e of D.edges) {
+    const a = chains.get(e.s), b = chains.get(e.t);
+    let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    if (i === 0 || i >= a.length || i >= b.length) continue;
+    const box = a[i - 1];
+    if (!isOpen(box) || !visible(box)) continue;
+    const k = a[i] + ">" + b[i];
+    const v = ledges.get(k) || ledges.set(k, { box, s: a[i], t: b[i], w: 0 }).get(k);
+    v.w += e.w;
+  }
+  // only strong connections shape the layout; one-off imports would otherwise flatten it into a row
+  const maxW = new Map();
+  for (const e of ledges.values()) maxW.set(e.box, Math.max(maxW.get(e.box) || 0, e.w));
+  const byBox = new Map();
+  for (const [k, e] of ledges) {
+    const back = ledges.get(e.t + ">" + e.s);
+    if (e.w < Math.max(3, maxW.get(e.box) * 0.06) && maxW.get(e.box) >= 3) continue;
+    if (back && back.w > e.w) continue;
+    if (N.get(e.s).quiet || N.get(e.t).quiet) continue;
+    (byBox.get(e.box) || byBox.set(e.box, []).get(e.box)).push({ id: k, sources: [e.s], targets: [e.t] });
+  }
+  const build = (id) => {
+    const n = N.get(id);
+    if (isOpen(id)) {
+      const top = id === D.root ? 20 : 50;
+      return { id, layoutOptions: { "elk.algorithm": "layered", "elk.direction": "RIGHT", "elk.padding": `[top=${top},left=18,bottom=18,right=18]`, "elk.spacing.nodeNode": "26", "elk.layered.spacing.nodeNodeBetweenLayers": "70", "elk.spacing.componentComponent": "34", "elk.aspectRatio": "1.7", "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES", "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF", "elk.layered.cycleBreaking.strategy": "MODEL_ORDER" }, children: kids.get(id).map(build), edges: byBox.get(id) || [] };
+    }
+    const [width, height] = size(n);
+    return { id, width, height };
+  };
+  return build(D.root);
+}
+
+const world = document.getElementById("world"), stage = document.getElementById("stage"), svg = document.getElementById("edges"), tip = document.getElementById("tip");
+let pos = new Map(), els = new Map(), cam = { x: 0, y: 0, k: 1 }, sel = null, busy = false;
+const applyCam = (ease) => { world.classList.toggle("ease", !!ease); world.style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.k})`; };
+
+let raw = null;
+async function layout() { raw = await elk.layout(graph()); return place(); }
+// ELK's positions, overridden by hand placements; an open box grows to hold whatever was dragged past its edge.
+function place() {
+  const rel = new Map();
+  (function fit(n) {
+    let w = n.width, h = n.height;
+    const top = isOpen(n.id) && n.id !== D.root ? 50 : 20;
+    const rs = (n.children || []).map((c) => {
+      fit(c);
+      const m = placed[c.id], r = rel.get(c.id);
+      r.x = m ? Math.max(12, m.x) : c.x; r.y = m ? Math.max(top, m.y) : c.y;
+      return r;
+    });
+    // boxes never overlap: the bigger one stays, the smaller one is pushed out the shortest way
+    const G = 24;
+    for (let pass = 0; pass < 30; pass++) {
+      let moved = false;
+      for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
+        const A = rs[i], B = rs[j];
+        const ox = Math.min(A.x + A.w, B.x + B.w) + G - Math.max(A.x, B.x), oy = Math.min(A.y + A.h, B.y + B.h) + G - Math.max(A.y, B.y);
+        if (ox <= 0 || oy <= 0) continue;
+        const [big, small] = A.w * A.h >= B.w * B.h ? [A, B] : [B, A];
+        if (ox < oy) small.x += small.x + small.w / 2 >= big.x + big.w / 2 ? ox : -ox;
+        else small.y += small.y + small.h / 2 >= big.y + big.h / 2 ? oy : -oy;
+        small.x = Math.max(12, small.x); small.y = Math.max(top, small.y);
+        moved = true;
+      }
+      if (!moved) break;
+    }
+    for (const r of rs) { w = Math.max(w, r.x + r.w + 18); h = Math.max(h, r.y + r.h + 18); }
+    rel.set(n.id, { x: n.x || 0, y: n.y || 0, w, h });
+  })(raw);
+  const p = new Map();
+  (function walk(n, ox, oy) { const r = rel.get(n.id), x = ox + r.x, y = oy + r.y; p.set(n.id, { x, y, w: r.w, h: r.h }); (n.children || []).forEach((c) => walk(c, x, y)); })(raw, 0, 0);
+  return p;
+}
+function tableHTML(n) {
+  const all = wide.has(n.id), cols = all ? n.columns : n.columns.slice(0, TROWS);
+  const rows = cols.map((c) => `<div class="tr"><span>${c.k ? `<i class="key">${c.k.toUpperCase()}</i>` : ""}${esc(c.n)}</span><em>${esc(c.t)}</em></div>`).join("");
+  const more = !all && n.columns.length > TROWS ? `<div class="tr more">${n.columns.length - TROWS} more</div>` : "";
+  return `<div class="th">${esc(n.name)}</div>${rows}${more}`;
+}
+function chgHTML(id) { const c = chg?.get(id); return c ? `<i class="d">+${kilo(c.add)} −${kilo(c.del)}</i>` : ""; }
+function nodeHTML(n) {
+  if (n.kind === "table") return tableHTML(n) + chgHTML(n.id);
+  if (chg?.has(n.id)) return `<b>${esc(n.name)}</b>${n.kind === "file" || n.kind === "actor" ? "" : `<span class="s">${esc(n.summary)}</span>`}${chgHTML(n.id)}`;
+  const count = canOpen(n.id) && !isOpen(n.id) ? `<i class="c">${n.tables ? n.tables + " tables" : kilo(n.files || kids.get(n.id).length)}</i>` : "";
+  const sum = n.kind === "file" || n.kind === "actor" ? "" : `<span class="s">${esc(n.summary)}</span>`;
+  return `<b>${esc(n.name)}</b>${sum}${count}`;
+}
+function renderNodes() {
+  const live = new Set();
+  for (const [id, r] of pos) {
+    if (id === D.root) continue;
+    live.add(id);
+    const n = N.get(id);
+    let el = els.get(id), fresh = false;
+    if (!el) {
+      el = document.createElement("div"); el.dataset.id = id; fresh = true;
+      el.className = "n new"; world.insertBefore(el, svg); els.set(id, el);
+      const par = pos.get(n.parent);
+      if (par && n.parent !== D.root) Object.assign(el.style, { left: par.x + 20 + "px", top: par.y + 50 + "px", width: r.w + "px", height: r.h + "px" });
+    }
+    const cg = chg?.get(id);
+    el.style.setProperty("--heat", cg ? Math.min(1, Math.log10(1 + cg.add + cg.del) / Math.log10(1 + chgMax)).toFixed(2) : 0);
+    el.className = `n k-${n.kind}${cg ? " chg" : ""}${cg?.added ? " added" : ""}${isOpen(id) ? " open" : ""}${canOpen(id) && !isOpen(id) ? " can" : ""}${fresh ? " new" : ""}${sel === id ? " sel" : ""}`;
+    el.style.zIndex = chains.get(id).length;
+    if (fresh) el.style.setProperty("--band", `var(--b${bandOf.get(id)})`);
+    el.innerHTML = nodeHTML(n);
+    const go = () => Object.assign(el.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
+    if (fresh) { void el.offsetWidth; requestAnimationFrame(() => { go(); el.classList.remove("new"); }); } else go();
+  }
+  for (const [id, el] of els) if (!live.has(id)) { el.remove(); els.delete(id); }
+}
+function visibleEdges() {
+  const m = new Map();
+  for (const e of D.edges) {
+    const s = rep(e.s), t = rep(e.t);
+    if (s === t || !pos.has(s) || !pos.has(t) || chains.get(t).includes(s) || chains.get(s).includes(t)) continue;
+    const fwd = s < t, k = fwd ? s + "|" + t : t + "|" + s;
+    const v = m.get(k) || { a: fwd ? s : t, b: fwd ? t : s, ab: 0, ba: 0, w: 0, l: new Set() };
+    fwd ? v.ab++ : v.ba++; v.w += e.w; e.l.forEach((x) => v.l.add(x)); m.set(k, v);
+  }
+  return [...m.values()];
+}
+function side(r, other) {
+  const cx = r.x + r.w / 2, cy = r.y + r.h / 2, ox = other.x + other.w / 2, oy = other.y + other.h / 2;
+  if (other.x >= r.x + r.w) return [r.x + r.w, cy, 1, 0];
+  if (other.x + other.w <= r.x) return [r.x, cy, -1, 0];
+  return oy > cy ? [cx, r.y + r.h, 0, 1] : [cx, r.y, 0, -1];
+}
+const curve = (x1, y1, dx1, dy1, x2, y2, dx2, dy2) => {
+  const d = Math.hypot(x2 - x1, y2 - y1), c = Math.max(24, Math.min(160, d / 2.4));
+  const p = [x1, y1, x1 + dx1 * c, y1 + dy1 * c, x2 + dx2 * c, y2 + dy2 * c, x2, y2];
+  return { d: `M${p[0]},${p[1]} C${p[2]},${p[3]} ${p[4]},${p[5]} ${p[6]},${p[7]}`, mx: 0.125 * p[0] + 0.375 * p[2] + 0.375 * p[4] + 0.125 * p[6], my: 0.125 * p[1] + 0.375 * p[3] + 0.375 * p[5] + 0.125 * p[7] };
+};
+// A gateway: the point on an open box's border where its arrows to one neighbour leave, lined up with that neighbour.
+function port(box, other) {
+  const r = pos.get(box), o = pos.get(other);
+  const [x, y, dx, dy] = side(r, o);
+  if (dx) return [x, Math.max(r.y + 50, Math.min(r.y + r.h - 16, o.y + o.h / 2)), dx, 0];
+  return [Math.max(r.x + 20, Math.min(r.x + r.w - 20, o.x + o.w / 2)), y, 0, dy];
+}
+// Bundle: every visible edge becomes one trunk between the two children of its lowest common box, plus thin branches inside open boxes.
+function bundles() {
+  const trunks = new Map(), branches = new Map();
+  for (const e of visibleEdges()) {
+    const A = chains.get(e.a), B = chains.get(e.b);
+    let i = 0; while (A[i] === B[i]) i++;
+    const ca = A[i], cb = B[i], fwd = ca < cb, k = fwd ? ca + "|" + cb : cb + "|" + ca;
+    const t = trunks.get(k) || trunks.set(k, { box: A[i - 1], a: fwd ? ca : cb, b: fwd ? cb : ca, ab: 0, ba: 0, w: 0, l: new Set(), ends: new Set() }).get(k);
+    if (fwd) { t.ab += e.ab; t.ba += e.ba; } else { t.ab += e.ba; t.ba += e.ab; }
+    t.w += e.w; e.l.forEach((x) => t.l.add(x)); t.ends.add(e.a); t.ends.add(e.b);
+    for (const [n, box, other] of [[e.a, ca, cb], [e.b, cb, ca]]) if (n !== box) {
+      const bk = n + "|" + box + "|" + other;
+      const br = branches.get(bk) || branches.set(bk, { n, box, other, w: 0, trunk: k }).get(bk);
+      br.w += e.w;
+    }
+  }
+  return { trunks, branches };
+}
+function renderEdges() {
+  let W = 0, H = 0;
+  for (const r of pos.values()) { W = Math.max(W, r.x + r.w); H = Math.max(H, r.y + r.h); }
+  svg.setAttribute("width", W); svg.setAttribute("height", H);
+  const hot = sel ? hotSet() : null;
+  const { trunks, branches } = bundles();
+  const sw = (w) => Math.min(4, 1.1 + Math.log2(w) * 0.45).toFixed(2);
+  const end = (box, other) => (isOpen(box) ? port(box, other) : side(pos.get(box), pos.get(other)));
+  const hotTrunk = (t) => hot && (t.a === sel || t.b === sel || t.ends.has(sel));
+  let paths = "", dots = "", labels = "";
+  // quiet: inside a box only its strong connections show, and utility hubs stay silent, until something is selected
+  const maxW = new Map();
+  for (const t of trunks.values()) maxW.set(t.box, Math.max(maxW.get(t.box) || 0, t.w));
+  const isQuiet = (id) => chains.get(id).some((x) => N.get(x).quiet);
+  const shown = (k) => { const t = trunks.get(k); return hotTrunk(t) || (!isQuiet(t.a) && !isQuiet(t.b) && !(t.box !== D.root && t.w < maxW.get(t.box) * 0.15)); };
+  for (const [k, t] of trunks) if (!shown(k)) trunks.delete(k);
+  for (const br of branches.values()) {
+    if (!trunks.has(br.trunk)) continue;
+    const [px, py, pdx, pdy] = end(br.box, br.other);
+    const P = { x: px - 1, y: py - 1, w: 2, h: 2 };
+    const [x1, y1, dx1, dy1] = side(pos.get(br.n), P);
+    const c = curve(x1, y1, dx1, dy1, px, py, -pdx, -pdy);
+    const isHot = hot && (br.n === sel || br.box === sel || br.other === sel || hotTrunk(trunks.get(br.trunk)) && trunks.get(br.trunk).ends.has(sel) && br.n === sel);
+    paths += `<path class="e br${isHot ? " hot" : ""}" stroke-width="${Math.min(2.2, 0.8 + Math.log2(br.w) * 0.3).toFixed(2)}" d="${c.d}"/>`;
+  }
+  for (const t of trunks.values()) {
+    const [x1, y1, dx1, dy1] = end(t.a, t.b), [x2, y2, dx2, dy2] = end(t.b, t.a);
+    const c = curve(x1, y1, dx1, dy1, x2, y2, dx2, dy2);
+    const isHot = hotTrunk(t);
+    const ms = t.ba ? ' marker-start="url(#ah)"' : "", me = t.ab ? ' marker-end="url(#ah)"' : "";
+    paths += `<path class="e${isHot ? " hot" : ""}${t.w <= 2 ? " weak" : ""}" stroke-width="${sw(t.w)}" d="${c.d}"${ms}${me}/>`;
+    for (const [box, x, y] of [[t.a, x1, y1], [t.b, x2, y2]]) if (isOpen(box)) dots += `<circle class="gw${isHot ? " hot" : ""}" cx="${x}" cy="${y}" r="4.5"/>`;
+    const lab = [...t.l].slice(0, 2).join(" · ");
+    if (lab && ((zone(t.a) !== zone(t.b) && t.w > 2) || isHot)) {
+      const lw = lab.length * 6.6 + 14;
+      labels += `<g class="lb${isHot ? " hot" : ""}"><rect x="${c.mx - lw / 2}" y="${c.my - 11}" width="${lw}" height="22" rx="11"/><text x="${c.mx}" y="${c.my + 4}" text-anchor="middle">${esc(lab)}</text></g>`;
+    }
+  }
+  if (chg) for (const [list, cls] of [[span.add, "nw"], [span.del, "gone"]]) {
+    const seen = new Set();
+    for (const [s0, t0] of list) {
+      if (!N.has(s0) || !N.has(t0)) continue;
+      const a = rep(s0), b = rep(t0);
+      if (a === b || !pos.has(a) || !pos.has(b) || chains.get(b).includes(a) || chains.get(a).includes(b) || seen.has(a + ">" + b)) continue;
+      seen.add(a + ">" + b);
+      const A = pos.get(a), B = pos.get(b), [x1, y1, dx1, dy1] = side(A, B), [x2, y2, dx2, dy2] = side(B, A);
+      paths += `<path class="e ${cls}" stroke-width="2.2" d="${curve(x1, y1, dx1, dy1, x2, y2, dx2, dy2).d}"${cls === "nw" ? ' marker-end="url(#an)"' : ""}/>`;
+    }
+  }
+  svg.innerHTML = `<defs><marker id="an" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="var(--acc)"/></marker><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="var(--ink)" fill-opacity=".75"/></marker></defs>${paths}${dots}${labels}`;
+}
+function hotSet() {
+  const s = new Set([sel]);
+  for (const e of visibleEdges()) { if (e.a === sel) s.add(e.b); if (e.b === sel) s.add(e.a); }
+  for (const id of chains.get(sel)) s.add(id);
+  return s;
+}
+function paintSelection() {
+  const hot = sel ? hotSet() : new Set();
+  document.body.classList.toggle("dim", !!sel);
+  for (const [id, el] of els) { el.classList.toggle("hot", hot.has(id)); el.classList.toggle("sel", id === sel); }
+  renderEdges();
+}
+function fitTo(r, pad = 40, maxK = 1.15) {
+  const vw = innerWidth, vh = innerHeight;
+  const bottom = H?.turns?.length ? 150 : H?.commits?.length ? 120 : 50;
+  const k = Math.min(maxK, (vw - pad * 2) / r.w, (vh - pad * 2 - bottom) / r.h);
+  return { k, x: (vw - r.w * k) / 2 - r.x * k, y: pad + (vh - pad * 2 - bottom - r.h * k) / 2 - r.y * k };
+}
+async function refresh(anchor, focus) {
+  if (busy) return; busy = true;
+  const before = anchor && pos.get(anchor);
+  pos = await layout();
+  svg.classList.add("hide");
+  renderNodes();
+  if (focus && pos.get(focus)) {
+    const r = pos.get(focus), sx = r.x * cam.k + cam.x, sy = r.y * cam.k + cam.y;
+    const fits = r.w * cam.k < innerWidth - 60 && r.h * cam.k < innerHeight - 100;
+    if (fits) {
+      cam.x += before.x * cam.k - r.x * cam.k; cam.y += before.y * cam.k - r.y * cam.k;
+      const nx = r.x * cam.k + cam.x, ny = r.y * cam.k + cam.y;
+      cam.x += Math.min(0, innerWidth - 30 - (nx + r.w * cam.k)) + Math.max(0, 30 - nx);
+      cam.y += Math.min(0, innerHeight - 70 - (ny + r.h * cam.k)) + Math.max(0, 30 - ny);
+    } else cam = fitTo(r);
+    void sx; void sy;
+  } else if (before) {
+    const r = pos.get(anchor); cam.x += (before.x - r.x) * cam.k; cam.y += (before.y - r.y) * cam.k;
+  }
+  applyCam(true);
+  paintSelection();
+  setTimeout(() => { svg.classList.remove("hide"); busy = false; }, 440);
+}
+function toggle(id) {
+  if (N.get(id).kind === "table") { if (N.get(id).columns.length > TROWS) { wide.has(id) ? wide.delete(id) : wide.add(id); refresh(id); } return; }
+  if (!canOpen(id)) return;
+  if (isOpen(id)) { const drop = (x) => { open.delete(x); (kids.get(x) || []).forEach(drop); }; drop(id); if (sel && !visible(sel)) sel = null; refresh(id); }
+  else { open.add(id); refresh(id, id); document.getElementById("hint").style.opacity = 0; }
+  save();
+}
+
+// pointer: click selects, double-click opens/closes, drag pans, pinch zooms
+const pts = new Map(); let dragged = false, last = null, pinch = null, moving = null;
+const below = (id) => [...pos.keys()].filter((x) => chains.get(x).includes(id));
+stage.addEventListener("pointerdown", (ev) => {
+  if (ev.button !== 0) return;
+  hideMenu();
+  pts.set(ev.pointerId, ev); stage.setPointerCapture(ev.pointerId); dragged = false; last = { x: ev.clientX, y: ev.clientY }; moving = null;
+  const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".n");
+  if (el && pts.size === 1) {
+    const id = el.dataset.id, r = el.getBoundingClientRect();
+    if (!isOpen(id) || ev.clientY - r.top < 46 * cam.k) moving = { id, ids: below(id) };
+  } if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), k: cam.k }; } });
+stage.addEventListener("pointermove", (ev) => {
+  if (!pts.has(ev.pointerId)) return menu.classList.contains("on") ? null : hover(ev);
+  pts.set(ev.pointerId, ev);
+  if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()]; zoomAt((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2, (pinch.k * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch.d) / cam.k); return; }
+  const dx = ev.clientX - last.x, dy = ev.clientY - last.y;
+  if (moving && (Math.abs(dx) + Math.abs(dy) > 3 || dragged)) {
+    if (!dragged) { document.body.classList.add("moving"); svg.classList.remove("hide"); }
+    dragged = true; tip.classList.remove("on");
+    for (const id of moving.ids) { const r = pos.get(id); r.x += dx / cam.k; r.y += dy / cam.k; const el = els.get(id); if (el) { el.style.left = r.x + "px"; el.style.top = r.y + "px"; } }
+    last = { x: ev.clientX, y: ev.clientY }; renderEdges(); return;
+  }
+  if (Math.abs(dx) + Math.abs(dy) > 3 || dragged) { dragged = true; stage.classList.add("drag"); cam.x += dx; cam.y += dy; last = { x: ev.clientX, y: ev.clientY }; applyCam(false); tip.classList.remove("on"); }
+});
+const up = (ev) => { pts.delete(ev.pointerId); if (pts.size < 2) pinch = null; stage.classList.remove("drag"); };
+stage.addEventListener("pointerup", (ev) => {
+  if (ev.button !== 0) return;
+  up(ev);
+  if (moving && dragged) {
+    const r = pos.get(moving.id), par = pos.get(N.get(moving.id).parent);
+    placed[moving.id] = { x: Math.round(r.x - par.x), y: Math.round(r.y - par.y) };
+    save(); document.body.classList.remove("moving"); moving = null;
+    pos = place(); renderNodes(); renderEdges();
+    return;
+  }
+  moving = null;
+  if (dragged) return;
+  const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".n");
+  sel = el ? (sel === el.dataset.id ? null : el.dataset.id) : null;
+  paintSelection();
+});
+stage.addEventListener("pointercancel", up);
+stage.addEventListener("dblclick", (ev) => { const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".n"); if (el) { const id = el.dataset.id; if (chg?.has(id) && N.get(id).kind === "file") { showDiff(N.get(id).path); return; } sel = null; toggle(id); } });
+function zoomAt(px, py, f) {
+  const k = Math.max(0.12, Math.min(2.5, cam.k * f)); f = k / cam.k;
+  cam.x = px - (px - cam.x) * f; cam.y = py - (py - cam.y) * f; cam.k = k; applyCam(false);
+}
+let lastPad = -1e9;
+stage.addEventListener("wheel", (ev) => {
+  ev.preventDefault(); clearTimeout(tipTimer); tipFor = null; tip.classList.remove("on");
+  // A mouse wheel zooms; a trackpad pans with two fingers and zooms by pinching (which arrives as ctrl+wheel).
+  // Mouse wheels send whole steps (lines, or ±50+ pixels with no sideways part); trackpads send small, fractional,
+  // often sideways deltas. A trackpad fling can end in big steps, so stay in trackpad mode briefly after one.
+  const now = performance.now(), padLike = ev.deltaMode === 0 && (ev.deltaX !== 0 || !Number.isInteger(ev.deltaY) || Math.abs(ev.deltaY) < 50);
+  if (padLike) lastPad = now;
+  if (ev.shiftKey && !ev.ctrlKey && !ev.metaKey) { cam.x -= ev.deltaY || ev.deltaX; applyCam(false); }
+  else if (ev.ctrlKey || ev.metaKey || (!padLike && now - lastPad > 400)) zoomAt(ev.clientX, ev.clientY, Math.exp(-ev.deltaY * (ev.deltaMode ? 0.05 : 0.0022)));
+  else { cam.x -= ev.deltaX; cam.y -= ev.deltaY; applyCam(false); }
+}, { passive: false });
+
+let tipFor = null, tipTimer = 0;
+function hover(ev) {
+  const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".n"), id = el?.dataset.id;
+  if (id !== tipFor) { tipFor = id; tip.classList.remove("on"); clearTimeout(tipTimer); if (id) tipTimer = setTimeout(() => showTip(id), 280); }
+  if (tip.classList.contains("on") || id) { const x = Math.min(ev.clientX + 16, innerWidth - tip.offsetWidth - 12), y = ev.clientY + 18 + tip.offsetHeight > innerHeight ? ev.clientY - tip.offsetHeight - 12 : ev.clientY + 18; tip.style.left = x + "px"; tip.style.top = y + "px"; }
+}
+function showTip(id) {
+  const n = N.get(id);
+  let meta = "";
+  if (n.kind === "table") meta = `${n.columns.length} columns${n.columns.length > TROWS ? " · Double-click for all" : ""}`;
+  else if (n.kind === "file") meta = `${kilo(n.lines)} lines`;
+  else if (n.files) meta = `${n.files} file${n.files === 1 ? "" : "s"} · ${kilo(n.lines)} lines`;
+  else if (canOpen(id)) meta = `${kids.get(id).length} inside`;
+  if (n.tables) meta = `${n.tables} tables`;
+  const where = n.kind === "file" || n.kind === "table" ? `<code>${esc(n.path)}</code>` : n.paths ? `<code>${n.paths.map(esc).join("<br>")}</code>` : "";
+  const how = canOpen(id) ? (isOpen(id) ? "Double-click to close" : "Double-click to open") : "";
+  const cg = chg?.get(id);
+  const cgHTML = cg ? `<div class="m">${[...cg.files.values()].slice(0, 8).map((f) => `${f.st === "A" ? "new " : f.st === "D" ? "deleted " : ""}${esc(f.p.split("/").pop())} +${f.add} −${f.del}`).join("<br>")}${cg.files.size > 8 ? `<br>…and ${cg.files.size - 8} more` : ""}</div>` : "";
+  tip.innerHTML = cgHTML ? `<b>${esc(n.name)}</b><div class="m">+${cg.add} −${cg.del} in ${cg.files.size} file${cg.files.size === 1 ? "" : "s"}${n.kind === "file" ? " · Double-click for the diff" : ""}</div>${cgHTML}` : `<b>${esc(n.name)}</b>${n.summary ? `<p>${esc(n.summary)}</p>` : ""}${where || meta || how ? `<div class="m">${[meta, how].filter(Boolean).map(esc).join(" · ")}</div>${where}` : ""}`;
+  tip.classList.add("on");
+}
+stage.addEventListener("pointerleave", () => { tipFor = null; tip.classList.remove("on"); });
+
+const fitAll = () => { const r = pos.get(D.root); cam = fitTo(r, 30, 1.2); applyCam(true); };
+document.getElementById("fit").onclick = fitAll;
+document.getElementById("reset").onclick = () => { open = new Set([D.root, ...D.open]); sel = null; refresh(); setTimeout(fitAll, 30); };
+document.getElementById("tidy").onclick = () => { placed = {}; save(); pos = place(); renderNodes(); renderEdges(); };
+// Keep the timeline clear of the buttons on the right, whatever their width.
+const uiBox = document.getElementById("ui");
+const fitTl = () => document.documentElement.style.setProperty("--ui-w", uiBox.offsetWidth + 32 + "px");
+new ResizeObserver(fitTl).observe(uiBox); fitTl();
+const zoomMid = (f) => zoomAt(innerWidth / 2, innerHeight / 2, f);
+document.getElementById("zin").onclick = () => zoomMid(1.25);
+document.getElementById("zout").onclick = () => zoomMid(0.8);
+addEventListener("keydown", (ev) => {
+  if (ev.target.closest?.("input,textarea,select")) return;
+  if (ev.key === "Escape") { sel = null; paintSelection(); }
+  if ((ev.key === "t" || ev.key === "T") && !ev.metaKey && !ev.ctrlKey && !ev.altKey) setTheme(THEMES[(THEMES.indexOf(themeSel.value) + 1) % THEMES.length]);
+  if ((ev.key === "f" || ev.key === "0") && !ev.metaKey && !ev.ctrlKey) fitAll();
+  if ((ev.key === "+" || ev.key === "=") && !ev.metaKey && !ev.ctrlKey) zoomMid(1.25);
+  if ((ev.key === "-" || ev.key === "_") && !ev.metaKey && !ev.ctrlKey) zoomMid(0.8);
+});
+// Colour themes. Auto follows the system's light/dark; the choice is shared by every atlas on this browser.
+const themeSel = document.getElementById("theme"), THEMES = [...themeSel.options].map((o) => o.value);
+function setTheme(t) {
+  if (!THEMES.includes(t)) t = "auto";
+  themeSel.value = t;
+  t === "auto" ? delete document.documentElement.dataset.theme : (document.documentElement.dataset.theme = t);
+  try { localStorage.setItem("atlas:theme", t); } catch {}
+}
+try { setTheme(localStorage.getItem("atlas:theme") || D.theme || "auto"); } catch { setTheme(D.theme || "auto"); }
+themeSel.onchange = () => { setTheme(themeSel.value); themeSel.blur(); };
+
+// History: pick a commit (or drag across a range) to light up what changed.
+// Two rows: commits, and Claude turns (recorded by the plugin's hook). A selection lives in one row.
+const H = D.history, ticks = document.getElementById("ticks"), tticks = document.getElementById("tticks");
+const LANES = { c: H?.commits || [], t: H?.turns || [] }, laneEl = { c: ticks, t: tticks };
+const byH = new Map([...LANES.c, ...LANES.t].map((c) => [c.h, c]));
+const picked = () => (cur ? LANES[cur.lane].slice(cur.a, cur.b + 1) : []);
+let cur = null, chg = null, chgMax = 1, span = { add: [], del: [] }, diffData = null;
+function computeChanges() {
+  if (!cur) { chg = null; span = { add: [], del: [] }; return; }
+  chg = new Map(); const addE = new Map(), delE = new Map();
+  for (const c of picked()) {
+    for (const f of c.files) {
+      if (!N.has(f.n)) continue;
+      for (const id of chains.get(f.n)) {
+        const v = chg.get(id) || chg.set(id, { add: 0, del: 0, files: new Map() }).get(id);
+        v.add += f.add; v.del += f.del;
+        const ff = v.files.get(f.p) || v.files.set(f.p, { p: f.p, add: 0, del: 0, st: f.st, commits: [] }).get(f.p);
+        ff.add += f.add; ff.del += f.del; ff.commits.push(c.h); if (f.st === "A" || f.st === "D") ff.st = f.st;
+      }
+      if (f.st === "A" && f.n.startsWith("f:")) chg.get(f.n).added = true;
+    }
+    for (const [s0, t0] of c.edges.add) { const k = s0 + ">" + t0; if (delE.has(k)) delE.delete(k); else addE.set(k, [s0, t0]); }
+    for (const [s0, t0] of c.edges.del) { const k = s0 + ">" + t0; if (addE.has(k)) addE.delete(k); else delE.set(k, [s0, t0]); }
+  }
+  chg.delete(D.root);
+  span = { add: [...addE.values()], del: [...delE.values()] };
+  chgMax = Math.max(1, ...[...chg.values()].map((v) => v.add + v.del));
+}
+const fmtDay = (d) => new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+const fmtWhen = (d) => new Date(d).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+function setSpan(a, b, lane = "c") {
+  cur = a == null ? null : { lane, a: Math.min(a, b), b: Math.max(a, b) };
+  computeChanges();
+  document.body.classList.toggle("hist", !!cur);
+  document.body.classList.toggle("hist-t", cur?.lane === "t");
+  for (const L of ["c", "t"]) [...laneEl[L].children].forEach((t, i) => t.classList.toggle("on", !!cur && cur.lane === L && i >= cur.a && i <= cur.b));
+  document.getElementById("now").classList.toggle("on", !cur);
+  const cap = document.getElementById("cap");
+  if (cur) {
+    const cs = picked(), isT = cur.lane === "t", add = cs.reduce((x, c) => x + c.files.reduce((y, f) => y + f.add, 0), 0), del = cs.reduce((x, c) => x + c.files.reduce((y, f) => y + f.del, 0), 0);
+    const out = cs.reduce((x, c) => x + c.out, 0);
+    document.getElementById("capT").textContent = cs.length === 1 ? cs[0].s : `${cs.length} ${isT ? "Claude turns" : "commits"}`;
+    document.getElementById("capM").textContent = (cs.length === 1 ? (isT ? `Claude · ${fmtWhen(cs[0].d)}` : `${cs[0].sh} · ${cs[0].a} · ${fmtDay(cs[0].d)}`) : `${fmtDay(cs[0].d)} → ${fmtDay(cs[cs.length - 1].d)}`) + ` · +${add.toLocaleString()} −${del.toLocaleString()}` + (span.add.length || span.del.length ? ` · ${span.add.length} new, ${span.del.length} gone arrows` : "") + (out ? ` · ${out} files off the map` : "");
+    cap.classList.add("on");
+  } else cap.classList.remove("on");
+  renderNodes(); paintSelection();
+}
+if (LANES.c.length || LANES.t.length) {
+  if (LANES.t.length) document.body.classList.add("two");
+  if (!LANES.c.length) document.getElementById("laneC").style.display = "none";
+  for (const L of ["c", "t"]) {
+    const list = LANES[L], el = laneEl[L], H0 = L === "t" ? 18 : 32;
+    const size = (c) => c.files.reduce((x, f) => x + f.add + f.del, 0);
+    const mx = Math.max(1, ...list.map(size));
+    el.innerHTML = list.map((c, i) => `<button type="button" data-i="${i}"${L === "t" && i && list[i - 1].sess !== c.sess ? ' class="ns"' : ""} style="height:${(4 + H0 * Math.log10(1 + size(c)) / Math.log10(1 + mx)).toFixed(1)}px" aria-label="${esc(c.s)}"></button>`).join("");
+    requestAnimationFrame(() => (el.scrollLeft = el.scrollWidth));
+    let down = null;
+    el.addEventListener("pointerdown", (ev) => { const b = ev.target.closest("button"); if (!b) return; down = +b.dataset.i; setSpan(ev.shiftKey && cur?.lane === L ? cur.a : down, down, L); el.setPointerCapture(ev.pointerId); });
+    el.addEventListener("pointermove", (ev) => {
+      const b = document.elementFromPoint(ev.clientX, ev.clientY)?.closest("button"); const mine = b && b.parentElement === el;
+      if (down != null && mine) { if (!cur || +b.dataset.i !== cur.b) setSpan(down, +b.dataset.i, L); return; }
+      if (mine) { const c = list[+b.dataset.i]; tip.innerHTML = `<b>${esc(c.s)}</b><div class="m">${L === "t" ? `Claude · ${esc(fmtWhen(c.d))}` : `${esc(c.sh)} · ${esc(c.a)} · ${esc(fmtDay(c.d))}`} · ${c.files.length} files</div>`; tip.classList.add("on"); tip.style.left = Math.min(ev.clientX, innerWidth - tip.offsetWidth - 12) + "px"; tip.style.top = ev.clientY - tip.offsetHeight - 14 + "px"; }
+    });
+    el.addEventListener("pointerup", () => { down = null; });
+    el.addEventListener("pointerleave", () => tip.classList.remove("on"));
+  }
+  document.getElementById("now").onclick = () => setSpan(null);
+  addEventListener("keydown", (ev) => {
+    if (ev.target.closest?.("input,select")) return;
+    const L = cur?.lane || (LANES.c.length ? "c" : "t"), el = laneEl[L], last = LANES[L].length - 1;
+    if (ev.key === "ArrowLeft") { const i = cur ? Math.max(0, cur.a - 1) : last; setSpan(i, i, L); el.children[i]?.scrollIntoView({ inline: "nearest" }); }
+    if (ev.key === "ArrowRight" && cur) { if (cur.b >= last) setSpan(null); else { setSpan(cur.b + 1, cur.b + 1, L); el.children[cur.b]?.scrollIntoView({ inline: "nearest" }); } }
+    if (ev.key === "o" && cur) openChanges();
+  });
+} else document.getElementById("tl").style.display = "none";
+// Open just enough boxes to show every change: down to files when there are few, to groups otherwise.
+function openChanges() {
+  if (!chg) return;
+  const files = [...chg.keys()].filter((id) => N.get(id).kind === "file");
+  const targets = files.length <= 30 ? files : [...new Set(files.map((f) => N.get(f).parent))];
+  for (const t of targets) for (const a of chains.get(t).slice(0, -1)) open.add(a);
+  refresh(); setTimeout(fitAll, 460);
+}
+document.getElementById("openChg").onclick = openChanges;
+// The diff card: loaded on first use from diffs.json beside the page.
+async function loadDiffs() {
+  if (diffData || !H?.diffs) return diffData;
+  try { diffData = await (await fetch(H.diffs)).json(); } catch { diffData = null; }
+  return diffData;
+}
+const diffBox = document.getElementById("diff");
+async function showDiff(path) {
+  const info = cur && [...chg.values()][0] && chg.get("f:" + path)?.files.get(path);
+  const shas = info ? info.commits : [];
+  const f0 = shas.map((h) => byH.get(h)).flatMap((c) => c.files.filter((f) => f.p === path))[0];
+  document.getElementById("diffT").textContent = path;
+  const ed = document.getElementById("diffEd"); ed.href = `vscode://file/${encodeURI(H.repoPath + "/" + path)}:${f0?.line || 1}`;
+  diffBox.dataset.path = path; diffBox.classList.add("on");
+  const body = document.getElementById("diffB"); body.textContent = "Loading…";
+  const data = await loadDiffs();
+  if (!data) { body.textContent = "The diff isn't available here. Copy the git command, or open the file in your editor."; return; }
+  let html = "";
+  for (const h of shas) {
+    const c = byH.get(h), patch = data[h]?.[path];
+    html += `<div class="cm">${c.ra ? `Claude · ${esc(fmtWhen(c.d))}` : esc(c.sh)} · ${esc(c.s)}</div>`;
+    if (!patch) { html += `<div class="hk">(not stored: too large, or past the diff cap)</div>`; continue; }
+    for (const line of patch.split("\n")) {
+      if (/^(diff --git|index |--- |\+\+\+ |similarity|rename |new file|deleted file)/.test(line)) continue;
+      const cls = line.startsWith("@@") ? "hk" : line.startsWith("+") ? "ad" : line.startsWith("-") ? "rm" : "";
+      html += `<div${cls ? ` class="${cls}"` : ""}>${esc(line) || " "}</div>`;
+    }
+  }
+  body.innerHTML = html;
+}
+document.getElementById("diffX").onclick = () => diffBox.classList.remove("on");
+document.getElementById("diffCp").onclick = async () => {
+  const p = diffBox.dataset.path, info = chg?.get("f:" + p)?.files.get(p), shas = info?.commits || [];
+  const first = byH.get(shas[0]), last = byH.get(shas[shas.length - 1]);
+  const cmd = first?.ra ? `git diff ${first.ra} ${last.rb} -- ${p}` : shas.length > 1 ? `git diff ${first.sh}^ ${last.sh} -- ${p}` : `git show ${first ? first.sh : "HEAD"} -- ${p}`;
+  try { await navigator.clipboard.writeText(cmd); flash("Copied: " + cmd); } catch { flash(cmd); }
+};
+document.getElementById("diffAsk").onclick = () => { const id = "f:" + diffBox.dataset.path; if (sampler && N.has(id)) { openAsk(id); askChange(id); } else flash("Asking Claude isn't available here."); };
+async function changeContext(id) {
+  const v = chg?.get(id); if (!v) return "";
+  const cs = picked().filter((c) => c.files.some((f) => v.files.has(f.p)));
+  let t = `CHANGES IN THIS BOX (selected ${cur.lane === "t" ? "Claude turns; each line is what the person asked" : "commits"})\n` + cs.map((c) => `- ${c.ra ? fmtWhen(c.d) : c.sh} ${c.s}`).join("\n") + "\nFiles:\n" + [...v.files.values()].map((f) => `- ${f.p} (${f.st}, +${f.add} −${f.del})`).join("\n");
+  const inBox = (x) => chains.get(x[0])?.includes(id) || chains.get(x[1])?.includes(id);
+  const na = span.add.filter(inBox).slice(0, 20), nd = span.del.filter(inBox).slice(0, 20);
+  if (na.length) t += "\nNew arrows: " + na.map(([a, b]) => `${pathOf(a)} → ${pathOf(b)}`).join("; ");
+  if (nd.length) t += "\nArrows gone: " + nd.map(([a, b]) => `${pathOf(a)} → ${pathOf(b)}`).join("; ");
+  const data = await loadDiffs();
+  if (data) { let budget = 40000; t += "\nDIFFS"; for (const c of cs) for (const f of v.files.values()) { const p_ = data[c.h]?.[f.p]; if (p_ && budget > 0) { const cut = p_.slice(0, budget); budget -= cut.length; t += `\n[${c.sh}] ${cut}`; } } }
+  return t;
+}
+// Code for Ask: loaded from source.json on the first question. Each question gets the code under the box asked
+// about, most-connected files first, within ASK_CHARS (about 15k tokens). Full files take up to 3/4 of that;
+// the rest go as outlines (their declarations), and anything left over is only named.
+const ASK_CHARS = 60000;
+let srcData, srcLoad;
+const loadSource = () => srcLoad ??= (D.source ? fetch(D.source).then((r) => r.json()).catch(() => null) : Promise.resolve(null)).then((d) => (srcData = d));
+const degree = new Map();
+for (const e of D.edges) for (const x of [e.s, e.t]) degree.set(x, (degree.get(x) || 0) + e.w);
+async function codeContext(id, budget) {
+  const src = await loadSource(); if (!src) return { text: "", full: 0 };
+  const n = N.get(id);
+  let picks;
+  if (n.kind === "file") { // the file, then the files it talks to
+    const nb = new Set(); for (const e of D.edges) { if (e.s === id && N.get(e.t)?.kind === "file") nb.add(e.t); if (e.t === id && N.get(e.s)?.kind === "file") nb.add(e.s); }
+    picks = [id, ...[...nb].sort((a, b) => (degree.get(b) || 0) - (degree.get(a) || 0))];
+  } else picks = under(id).filter((x) => x.kind === "file").map((x) => x.id).sort((a, b) => (degree.get(b) || 0) - (degree.get(a) || 0));
+  // big boxes: the shape matters more than detail, so fewer full files and shorter outlines covering more of them
+  const big = picks.length > 40, olines = big ? 12 : 40;
+  let left = budget, fullLeft = budget * (big ? 0.35 : 0.75), full = 0, outl = 0, named = [];
+  const parts = [];
+  for (const f of picks) {
+    const p = N.get(f).path, s = src[p]; if (!s) continue;
+    if (s.t && s.t.length <= fullLeft && s.t.length <= left) { parts.push(`=== ${p} (full) ===\n${s.t}`); fullLeft -= s.t.length; left -= s.t.length; full++; continue; }
+    const o = (s.o ?? s.t.split("\n").filter((l) => /^\s*(export|async|function|class|interface|type|def|public|private|protected|fun|val|const)\b/.test(l)).join("\n")).split("\n").slice(0, olines).map((l) => l.slice(0, 140)).join("\n");
+    if (o && o.length + 40 <= left) { parts.push(`=== ${p} (outline: declarations only) ===\n${o}`); left -= o.length + 40; outl++; }
+    else named.push(p);
+  }
+  if (!parts.length) return { text: "", full: 0 };
+  const head = `CODE: ${full} file${full === 1 ? "" : "s"} in full, ${outl} as outlines${named.length ? `, ${named.length} not included (${named.slice(0, 12).join(", ")}${named.length > 12 ? ", …" : ""})` : ""}.`;
+  return { text: head + "\n\n" + parts.join("\n\n"), full, outl };
+}
+async function askChange(id) { send("What changed in this box in the selected changes, why does it look like it changed, and what could it affect?", "Explain this change", await changeContext(id)); }
+
+// Right-click: ask Claude about a box (when the page may call Claude), or copy a prompt for Claude Code.
+const menu = document.getElementById("menu"), ask = document.getElementById("ask"), askLog = document.getElementById("askLog");
+let sampler = null, askId = null, history = [], ctrl = null;
+(async () => { try { sampler = await window.claude?.use?.("sample"); } catch { sampler = null; } })();
+const hideMenu = () => menu.classList.remove("on");
+const pathOf = (id) => chains.get(id).slice(1).map((x) => N.get(x).name).join(" › ") || D.name;
+const under = (id) => D.nodes.filter((n) => n.id !== id && chains.get(n.id).includes(id));
+function links(id) { // connections in and out of a box, rolled up to the box at the far end (group level)
+  const inside = (x) => chains.get(x).includes(id), far = (x) => { const c = chains.get(x); return c[Math.min(c.length - 1, Math.max(chains.get(id).length, 3))]; };
+  const m = new Map();
+  for (const e of D.edges) {
+    const a = inside(e.s), b = inside(e.t); if (a === b) continue;
+    const other = a ? far(e.t) : far(e.s), k = (a ? "→ " : "← ") + pathOf(other);
+    const v = m.get(k) || { w: 0, l: new Set() }; v.w += e.w; e.l.forEach((x) => v.l.add(x)); m.set(k, v);
+  }
+  return [...m].sort((x, y) => y[1].w - x[1].w).slice(0, 30).map(([k, v]) => `${k}${v.l.size ? ` (${[...v.l].join(", ")})` : ""}, weight ${v.w}`);
+}
+function context(id) {
+  const n = N.get(id), lines = [`Codebase: ${D.name}`, `Box: ${pathOf(id)} [${n.kind}]`];
+  if (n.summary) lines.push(`Summary: ${n.summary}`);
+  if (n.path) lines.push(`Path: ${n.path}`);
+  if (n.columns) lines.push("Columns: " + n.columns.map((c) => `${c.n} ${c.t}${c.k ? " " + c.k : ""}`).join("; "));
+  const kidsOf = (kids.get(id) || []).map((x) => N.get(x));
+  if (kidsOf.length) lines.push("Inside:\n" + kidsOf.map((k) => `- ${k.name}${k.summary ? ": " + k.summary : ""}${k.files ? ` (${k.files} files)` : ""}${k.columns ? ` (${k.columns.length} columns)` : ""}`).join("\n"));
+  const fl = under(id).filter((x) => x.kind === "file").slice(0, 120);
+  if (fl.length) lines.push("Files:\n" + fl.map((f) => `- ${f.path}${f.summary ? ": " + f.summary : ""}`).join("\n"));
+  const ln = links(id); if (ln.length) lines.push("Connections:\n" + ln.map((x) => "- " + x).join("\n"));
+  lines.push("Top level of the codebase:\n" + D.nodes.filter((x) => chains.get(x.id).length === 2 || chains.get(x.id).length === 3 && N.get(x.parent).kind === "system").map((x) => `- ${pathOf(x.id)}: ${x.summary}`).join("\n"));
+  return lines.join("\n\n");
+}
+const PRESETS = [
+  ["Explain this", "What is this box for, and how does it work, in plain words?"],
+  ["How does it connect?", "What does this box depend on, what depends on it, and what flows between them?"],
+  ["What's risky here?", "Where would a change to this box most likely break something else? Name the boxes."],
+];
+function openMenu(id, x, y) {
+  const btn = (label, act) => `<button type="button" role="menuitem" data-act="${act}">${label}</button>`;
+  const changed = chg?.has(id), isFile = N.get(id).kind === "file";
+  menu.innerHTML = `<div class="h">${esc(N.get(id).name)}</div>` + (changed && isFile ? btn("Show the diff", "diff") : "") + (changed && sampler ? btn("Explain this change", "chg") : "") + (changed ? btn("Tour these changes", "tour") : "") + (sampler ? PRESETS.map((p, i) => btn(p[0], "p" + i)).join("") + btn("Ask a question…", "ask") : "") + btn("Copy for Claude Code", "copy");
+  menu.dataset.id = id; menu.classList.add("on");
+  menu.style.left = Math.min(x, innerWidth - menu.offsetWidth - 8) + "px"; menu.style.top = Math.min(y, innerHeight - menu.offsetHeight - 8) + "px";
+  menu.querySelector("button")?.focus();
+}
+stage.addEventListener("contextmenu", (ev) => {
+  ev.preventDefault(); clearTimeout(tipTimer); tipFor = null; tip.classList.remove("on");
+  const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".n");
+  openMenu(el ? el.dataset.id : D.root, ev.clientX, ev.clientY);
+});
+menu.addEventListener("click", async (ev) => {
+  const act = ev.target.closest("button")?.dataset.act; if (!act) return;
+  const id = menu.dataset.id; hideMenu();
+  if (act === "copy") {
+    const files = under(id).filter((x) => x.kind === "file").map((f) => f.path);
+    const text = `In this repo (${D.name}), explain "${pathOf(id)}"${N.get(id).summary ? ` (${N.get(id).summary})` : ""}. Read the code, don't guess.\n` + (files.length ? `Its files:\n${files.slice(0, 60).map((f) => "- " + f).join("\n")}${files.length > 60 ? `\n- …and ${files.length - 60} more` : ""}\n` : "") + (links(id).length ? `What the map shows it connects to:\n${links(id).slice(0, 12).map((x) => "- " + x).join("\n")}\n` : "") + "Answer briefly, as a diagram or a short list where that's clearer.";
+    try { await navigator.clipboard.writeText(text); flash("Copied. Paste it into Claude Code."); } catch { flash("Couldn't copy here."); }
+    return;
+  }
+  if (act === "diff") { showDiff(N.get(id).path); return; }
+  if (act === "tour") {
+    const cs = picked(), a = cs[0], b = cs[cs.length - 1];
+    const cmd = a.ra ? `/change-tour ${a.ra}..${b.rb}` : cur.a === cur.b ? `/change-tour ${a.sh}` : `/change-tour ${a.sh}^..${b.sh}`;
+    try { await navigator.clipboard.writeText(cmd); flash("Copied: " + cmd + " (paste it into Claude Code)"); } catch { flash(cmd); }
+    return;
+  }
+  openAsk(id);
+  if (act === "chg") { askChange(id); return; }
+  if (act.startsWith("p")) send(PRESETS[+act.slice(1)][1], PRESETS[+act.slice(1)][0]);
+  else document.getElementById("askI").focus();
+});
+function flash(t) { const h = document.getElementById("hint"); h.textContent = t; h.style.opacity = 1; setTimeout(() => (h.style.opacity = 0), 2200); }
+function openAsk(id) {
+  if (askId !== id) { askId = id; history = []; askLog.textContent = ""; }
+  document.getElementById("askT").textContent = N.get(id).name;
+  ask.classList.add("on");
+  const r = els.get(id)?.getBoundingClientRect();
+  const x = r ? (r.right + 420 < innerWidth ? r.right + 12 : Math.max(16, r.left - 412)) : 16;
+  ask.style.left = Math.max(16, Math.min(x, innerWidth - 416)) + "px"; ask.style.top = Math.max(16, Math.min(r ? r.top : 80, innerHeight - 560)) + "px";
+}
+async function send(q, shown, extra = "") {
+  if (!sampler || !askId) return;
+  ctrl?.abort(); ctrl = new AbortController();
+  const qEl = document.createElement("p"); qEl.className = "q"; qEl.textContent = shown || q;
+  const aEl = document.createElement("p"); aEl.className = "a"; aEl.textContent = D.source ? "Reading the code…" : "Thinking…";
+  askLog.append(qEl, aEl); askLog.scrollTop = askLog.scrollHeight;
+  const id0 = askId, code = await codeContext(askId, Math.max(15000, ASK_CHARS - extra.length));
+  if (askId !== id0) return;
+  aEl.textContent = code.full || code.outl ? `Thinking… (read ${code.full} file${code.full === 1 ? "" : "s"}${code.outl ? `, outlines of ${code.outl} more` : ""})` : "Thinking…";
+  const sys = "You explain one part of a codebase to its owner, an architect who directs AI coding and doesn't read code line by line. " +
+    (code.text ? "You have the map below and the code for this box: full files where they fit, declarations only for the rest. Base the answer on the code. " +
+      "If it depends on code you weren't given, say in one short line which file to open, and don't apologise. "
+      : "You only have the map below (box names, one-line summaries, file paths, connections, table columns), not the source. Say so when the answer needs the code. ") +
+    "Answer in at most 120 words of plain sentences or a short list. Name boxes exactly as the map does. No headings, no preamble.\n\nMAP\n" + context(askId) + (extra ? "\n\n" + extra : "") + (code.text ? "\n\n" + code.text : "");
+  const msgs = history.length ? [{ role: "user", content: sys + "\n\nQUESTION\n" + history[0].q }, { role: "assistant", content: history[0].a }, ...history.slice(1).flatMap((h) => [{ role: "user", content: h.q }, { role: "assistant", content: h.a }]), { role: "user", content: q }] : sys + "\n\nQUESTION\n" + q;
+  try {
+    const r = await sampler(msgs, { signal: ctrl.signal, modelTier: "default", cache: false, onText: ({ text }) => { aEl.textContent = text; askLog.scrollTop = askLog.scrollHeight; } });
+    aEl.textContent = r.text; history.push({ q, a: r.text });
+  } catch (e) {
+    aEl.textContent = e?.code === "not_granted" ? "Asking Claude isn't allowed here. Use Copy for Claude Code instead." : e?.code === "rate_limited" ? "Too many questions at once. Try again in a minute." : e?.name === "AbortError" ? "Stopped." : "Couldn't get an answer.";
+  }
+}
+document.getElementById("askF").addEventListener("submit", (ev) => { ev.preventDefault(); const i = document.getElementById("askI"); const q = i.value.trim(); if (q) { i.value = ""; send(q); } });
+document.getElementById("askX").onclick = () => { ctrl?.abort(); ask.classList.remove("on"); };
+addEventListener("keydown", (ev) => { if (ev.key === "Escape") { hideMenu(); if (diffBox.classList.contains("on")) diffBox.classList.remove("on"); else if (cur && !sel) setSpan(null); } });
+
+(async () => {
+  pos = await layout();
+  document.getElementById("load").remove();
+  renderNodes(); fitAll(); paintSelection();
+})();
+}
+</script>
+</body>
+</html>

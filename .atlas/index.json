@@ -1,0 +1,1 @@
+{"app/main.go":"start","internal/completion/command.go":"complete","internal/completion/path.go":"complete","internal/keylistener/keylistener.go":"editor","internal/shell/handlers.go":"builtins","internal/shell/interceptor.go":"core","internal/shell/parser.go":"parse","internal/shell/shell.go":"core","internal/tokenizer/tokenizer.go":"parse"}

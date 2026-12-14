@@ -1,0 +1,51 @@
+{
+  "name": "Go Shell",
+  "extensions": [".go"],
+  "exclude": ["**/*_test.go", "**/testdata/**", "temp/**"],
+  "open": ["world"],
+  "root": { "id": "world", "kind": "world", "name": "Go Shell", "children": [
+    { "id": "user", "kind": "actor", "name": "User", "summary": "Types commands at the terminal" },
+    { "id": "sys", "kind": "system", "name": "Go Shell", "summary": "POSIX-style shell with tab completion", "children": [
+      { "id": "start", "name": "Startup", "summary": "Builds the shell, starts the loop", "paths": ["app/**"] },
+      { "id": "input", "kind": "container", "name": "Input", "summary": "Reads keystrokes, completes what you type", "children": [
+        { "id": "editor", "name": "Line editor", "summary": "Raw keys, tab, redraw, backspace", "paths": ["internal/keylistener/**"] },
+        { "id": "complete", "name": "Completion", "summary": "Command trie and filename matches", "paths": ["internal/completion/**"] }
+      ]},
+      { "id": "run", "kind": "container", "name": "Execution", "summary": "Parses lines, runs pipelines and builtins", "children": [
+        { "id": "parse", "name": "Parser", "summary": "Splits lines, handles quotes and escapes", "paths": ["internal/shell/parser.go", "internal/tokenizer/**"] },
+        { "id": "core", "name": "Runner", "summary": "Pipelines, redirects, PATH lookup, exec", "paths": ["internal/shell/shell.go", "internal/shell/interceptor.go"] },
+        { "id": "builtins", "name": "Builtins", "summary": "exit, echo, pwd, type, cd, complete", "paths": ["internal/shell/handlers.go"] }
+      ]}
+    ]},
+    { "id": "outside", "kind": "outside", "name": "Operating system", "summary": "What the shell leans on", "children": [
+      { "id": "ext-progs", "kind": "external", "name": "Programs", "summary": "Executables found on PATH",
+        "detect": { "text": "exec\\.Command\\(", "label": "exec" } },
+      { "id": "ext-term", "kind": "external", "name": "Terminal", "summary": "Raw mode via golang.org/x/term",
+        "detect": { "text": "term\\.MakeRaw", "label": "raw mode" } },
+      { "id": "ext-fs", "kind": "external", "name": "Filesystem", "summary": "Directories, redirect targets, cwd",
+        "detect": { "text": "os\\.(OpenFile|ReadDir|Chdir|Getwd)", "label": "files" } }
+    ]}
+  ]},
+  "links": [
+    { "from": "user", "to": "ext-term", "label": "keystrokes" },
+    { "from": "app/main.go", "to": "internal/shell/shell.go", "label": "calls" },
+    { "from": "internal/shell/shell.go", "to": "internal/keylistener/keylistener.go", "label": "reads line" },
+    { "from": "internal/shell/shell.go", "to": "internal/completion/command.go", "label": "builds trie" },
+    { "from": "internal/shell/shell.go", "to": "internal/completion/path.go", "label": "calls" },
+    { "from": "internal/keylistener/keylistener.go", "to": "internal/completion/command.go", "label": "calls" },
+    { "from": "internal/shell/shell.go", "to": "internal/shell/parser.go", "label": "calls" },
+    { "from": "internal/shell/shell.go", "to": "internal/shell/handlers.go", "label": "dispatch" },
+    { "from": "internal/shell/handlers.go", "to": "internal/shell/shell.go", "label": "calls" }
+  ],
+  "notes": {
+    "app/main.go": "Entry point: new shell on stdin/stdout, keystroke mode.",
+    "internal/shell/shell.go": "Shell state, pipeline building, redirection, running commands.",
+    "internal/shell/parser.go": "Splits input into words, honouring quotes and backslashes.",
+    "internal/shell/interceptor.go": "Writer wrapper tracking last byte for newline fixes.",
+    "internal/shell/handlers.go": "Builtin commands: exit, pwd, echo, type, cd, complete.",
+    "internal/keylistener/keylistener.go": "Raw-mode line editing, tab completion, custom completers.",
+    "internal/completion/command.go": "Trie of command names; prefix search, common prefix.",
+    "internal/completion/path.go": "Filename completion relative to current directory.",
+    "internal/tokenizer/tokenizer.go": "Token types only; not used yet."
+  }
+}
