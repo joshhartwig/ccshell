@@ -111,5 +111,47 @@ func TestCommandExists(t *testing.T) {
 			t.Errorf("got: %v wanted: %v test name: %s", got, want, r.name)
 		}
 	}
+}
 
+func TestParseInput(t *testing.T) {
+	tests := []struct {
+		name       string
+		input      []rune
+		wantResult completionContext
+	}{
+		{
+			name:       "ec",
+			input:      []rune("ec"),
+			wantResult: completionContext{partial: "ec", start: 0},
+		},
+		{
+			name:       "cat",
+			input:      []rune("cat "),
+			wantResult: completionContext{command: "cat", previous: "cat", start: 4},
+		},
+		{
+			name:       "cat src/ma",
+			input:      []rune("cat src/ma"),
+			wantResult: completionContext{command: "cat", previous: "cat", partial: "src/ma", start: 4},
+		},
+		{
+			name:       "git remote ad",
+			input:      []rune("git remote ad"),
+			wantResult: completionContext{command: "git", previous: "remote", partial: "ad", start: 11},
+		},
+		{
+			name:       "git remote add ori",
+			input:      []rune("git remote add ori"),
+			wantResult: completionContext{command: "git", previous: "add", partial: "ori", start: 15},
+		},
+	}
+
+	for _, r := range tests {
+		got := parseInput(r.input)
+		want := r.wantResult
+
+		if got != want {
+			t.Errorf("test: %s wanted:%+v got:%+v", r.name, want, got)
+		}
+	}
 }

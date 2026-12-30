@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 
 	"golang.org/x/term"
 
@@ -34,11 +35,11 @@ type KeyStrokeListener struct {
 	userCompletions  map[string]string
 }
 
-// used for tab completions
-type parsedInput struct {
-	command string // "cat"
-	arg     string // remaining arguments: ["path/to/dir"]
-	partial string // partial match being completed
+type completionContext struct {
+	command  string
+	previous string
+	partial  string
+	start    int
 }
 
 type keyState struct {
@@ -92,58 +93,57 @@ func (ks *KeyStrokeListener) HandleInput(prompt string) (string, error) {
 			fmt.Fprint(ks.out, "\r\n")
 			return string(buf), nil
 
-		// tab completions
-
 		case keyTab:
-			pInput := parseInput(string(buf))
-			folderPath, _ := filepath.Split(pInput.partial)
+			ctx := parseInput(buf)
+			folderPath, _ := filepath.Split(ctx.partial)
 
-			// check if there is a command
-			if pInput.command != "" {
-				// if not a valid command enter file completion mode
-				f, ok := ks.userCompletions[pInput.command]
+			// check if there is a command if not enter file completion mode displaying all files that match partial
+			if ctx.command != "" {
+				fn, ok := ks.userCompletions[ctx.command]
 				if !ok {
-					err := ks.fileCompleteMode(pInput, buf, folderPath, prompt, keyState)
+					err := ks.fileCompleteMode(ctx, buf, folderPath, prompt, keyState)
 					if err != nil {
-						fmt.Fprintf(ks.out, "error: %v", err)
+						fmt.Fprintf(ks.out, "error1: %v", err)
 						break
 					}
+					//continue
+					break
 				}
 				// exec command and get output
-				matches, err := executeCommand(f, pInput)
+				matches, err := executeCommand(fn, ctx)
 				if err != nil {
 					fmt.Fprintf(ks.out, "error: %v", err)
 					break
 				}
-				filteredMatches := []string{}
 
+				filteredMatches := []string{}
 				for _, m := range matches {
-					if strings.HasPrefix(m, pInput.partial) {
+					if strings.HasPrefix(m, ctx.partial) {
 						fmt.Fprintf(ks.out, "%s", m)
 						filteredMatches = append(filteredMatches, m)
 					}
 				}
-				fmt.Fprintf(ks.out, "filtered:%s", matches)
 
-				switch len(matches) {
+				switch len(filteredMatches) {
 				case 0: // 0 matches play 'bell'
 					fmt.Fprintf(ks.out, "\a")
 				case 1: // 1 match
-					buf = []rune(pInput.command + " " + matches[0]) // find the first relevant keyword
-					buf = append(buf, ' ')                          // add a space to the match
-					ks.Redraw(prompt, buf)                          // redraw the prompt + matched buffer + space
+					buf = []rune(ctx.command + " " + filteredMatches[0]) // find the first relevant keyword
+					buf = append(buf, ' ')                               // add a space to the match
+					ks.Redraw(prompt, buf)                               // redraw the prompt + matched buffer + space
 				default: // multiple matches
 					if keyState.lastKeyTab {
 						keyState.lastKeyTab = false
-						fmt.Fprintf(ks.out, "\r\n%s\r\n", strings.Join(matches, " "))
+						fmt.Fprintf(ks.out, "\r\n%s\r\n", strings.Join(filteredMatches, " "))
 						ks.Redraw(prompt, buf)
 					} else {
 						keyState.lastKeyTab = true
-						buf = []rune(completion.FindLongestCommonPrefix(matches))
+						buf = []rune(ctx.command + " " + completion.FindLongestCommonPrefix(filteredMatches))
 						fmt.Fprintf(ks.out, "\a")
 						ks.Redraw(prompt, buf)
 					}
 				}
+				continue
 			}
 
 			matches := ks.commandCompleter(string(buf))
@@ -213,27 +213,30 @@ func commandExists(buf []rune) bool {
 }
 
 // converts buffer into structured input for tab and command completion
-func parseInput(buffer string) parsedInput {
-	parts := strings.Fields(buffer)
-	pi := parsedInput{}
-	switch len(parts) {
-	case 1:
-		pi.command = parts[0]
-	case 2:
-		pi.command = parts[0]
-		pi.partial = parts[1]
-	case 3:
-		pi.command = parts[0]
-		pi.arg = parts[1]
-		pi.partial = parts[2]
+func parseInput(buf []rune) completionContext {
+	start := len(buf)
+
+	for start > 0 && !unicode.IsSpace(buf[start-1]) {
+		start--
 	}
-	return pi
+	ctx := completionContext{
+		partial: string(buf[start:]),
+		start:   start,
+	}
+	words := strings.Fields(string(buf[:start]))
+
+	if len(words) > 0 {
+		ctx.command = words[0]
+		ctx.previous = words[len(words)-1]
+	}
+
+	return ctx
 }
 
-func executeCommand(script string, parsedInput parsedInput) ([]string, error) {
+func executeCommand(script string, ctx completionContext) ([]string, error) {
 	var output []string
 
-	out, err := exec.Command(script, parsedInput.command, parsedInput.partial, parsedInput.arg).Output() // execute the script and get the stdout
+	out, err := exec.Command(script, ctx.command, ctx.partial, ctx.previous).Output() // execute the script and get the stdout
 	if err != nil {
 		return output, err
 	}
@@ -249,7 +252,7 @@ func executeCommand(script string, parsedInput parsedInput) ([]string, error) {
 	return output, nil
 }
 
-func (ks KeyStrokeListener) fileCompleteMode(pi parsedInput, buf []rune, folderPath, prompt string, keyState keyState) error {
+func (ks KeyStrokeListener) fileCompleteMode(pi completionContext, buf []rune, folderPath, prompt string, keyState keyState) error {
 	files, err := ks.fileCompleter(pi.partial) // fetch all files in the path
 	if err != nil {
 		return err
@@ -259,23 +262,27 @@ func (ks KeyStrokeListener) fileCompleteMode(pi parsedInput, buf []rune, folderP
 	switch len(files) {
 	case 0: // no match play bell
 		fmt.Fprintf(ks.out, "\a")
+		return nil
 	case 1:
 		if filepath.Ext(files[0]) != "" { // if the extension is present its file add a space
 			files[0] = files[0] + " "
 		}
 		buf = []rune(pi.command + " " + folderPath + files[0]) // combine command + folderpath + files
 		ks.Redraw(prompt, buf)
+		return nil
 	default: // multiple files display them on the next line
 		if keyState.lastKeyTab {
 			keyState.lastKeyTab = false
 			fmt.Fprintf(ks.out, "\r\n%s\r\n", strings.Join(files, " "))
 			ks.Redraw(prompt, buf)
+			return nil
 		} else {
 			keyState.lastKeyTab = true
 			buf = []rune(pi.command + " " + completion.FindLongestCommonPrefix(files))
 			fmt.Fprintf(ks.out, "\a")
 			ks.Redraw(prompt, buf)
+			return nil
 		}
 	}
-	return nil
+	//return nil
 }
