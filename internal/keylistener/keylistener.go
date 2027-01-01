@@ -42,6 +42,10 @@ type completionContext struct {
 	start    int
 }
 
+func (c *completionContext) hasCommand() bool {
+	return c.command != ""
+}
+
 type keyState struct {
 	lastKeyTab   bool
 	lastKeySpace bool
@@ -98,74 +102,77 @@ func (ks *KeyStrokeListener) HandleInput(prompt string) (string, error) {
 			folderPath, _ := filepath.Split(ctx.partial)
 
 			// check if there is a command if not enter file completion mode displaying all files that match partial
-			if ctx.command != "" {
+			if ctx.hasCommand() {
 				fn, ok := ks.userCompletions[ctx.command]
 				if !ok {
 					err := ks.fileCompleteMode(ctx, buf, folderPath, prompt, keyState)
 					if err != nil {
-						fmt.Fprintf(ks.out, "error1: %v", err)
+						return "", err
+					}
+				} else {
+					// exec command and get output
+					matches, err := executeCommand(fn, ctx)
+					if err != nil {
+						fmt.Fprintf(ks.out, "error: %v", err)
 						break
 					}
-					//continue
-					break
-				}
-				// exec command and get output
-				matches, err := executeCommand(fn, ctx)
-				if err != nil {
-					fmt.Fprintf(ks.out, "error: %v", err)
-					break
-				}
 
-				filteredMatches := []string{}
-				for _, m := range matches {
-					if strings.HasPrefix(m, ctx.partial) {
-						fmt.Fprintf(ks.out, "%s", m)
-						filteredMatches = append(filteredMatches, m)
+					filteredMatches := []string{}
+					for _, m := range matches {
+						if strings.HasPrefix(m, ctx.partial) {
+							filteredMatches = append(filteredMatches, m)
+						}
 					}
-				}
 
-				switch len(filteredMatches) {
-				case 0: // 0 matches play 'bell'
+					switch len(filteredMatches) {
+					case 0: // 0 matches play 'bell'
+						fmt.Fprintf(ks.out, "\a")
+					case 1: // 1 match
+						newBuff := []rune{}
+						if ctx.previous == "" {
+							newBuff = []rune(ctx.command + " " + filteredMatches[0])
+						} else {
+							newBuff = []rune(ctx.command + " " + ctx.previous + " " + filteredMatches[0])
+						}
+
+						buf = append(newBuff, ' ') // add a space to the match
+						ks.Redraw(prompt, buf)     // redraw the prompt + matched buffer + space
+					default: // multiple matches
+						if keyState.lastKeyTab {
+							keyState.lastKeyTab = false
+							fmt.Fprintf(ks.out, "\r\n%s\r\n", strings.Join(filteredMatches, " "))
+							ks.Redraw(prompt, buf)
+						} else {
+							keyState.lastKeyTab = true
+							buf = []rune(ctx.command + " " + ctx.previous + " " + completion.FindLongestCommonPrefix(filteredMatches))
+							fmt.Fprintf(ks.out, "\a")
+							ks.Redraw(prompt, buf)
+						}
+					}
+					continue
+				}
+			} else {
+				matches := ks.commandCompleter(string(buf))
+				slices.Sort(matches)
+
+				switch len(matches) {
+				case 0: // no matches play 'bell'
 					fmt.Fprintf(ks.out, "\a")
-				case 1: // 1 match
-					buf = []rune(ctx.command + " " + filteredMatches[0]) // find the first relevant keyword
-					buf = append(buf, ' ')                               // add a space to the match
-					ks.Redraw(prompt, buf)                               // redraw the prompt + matched buffer + space
+				case 1:
+					buf = []rune(matches[0]) // find the first relevant keyword
+					buf = append(buf, ' ')   // add a space to the match
+					ks.Redraw(prompt, buf)   // redraw the prompt + matched buffer + space
 				default: // multiple matches
 					if keyState.lastKeyTab {
 						keyState.lastKeyTab = false
-						fmt.Fprintf(ks.out, "\r\n%s\r\n", strings.Join(filteredMatches, " "))
+						fmt.Fprintf(ks.out, "\r\n%s\r\n", strings.Join(matches, " "))
 						ks.Redraw(prompt, buf)
 					} else {
 						keyState.lastKeyTab = true
-						buf = []rune(ctx.command + " " + completion.FindLongestCommonPrefix(filteredMatches))
+						buf = []rune(completion.FindLongestCommonPrefix(matches))
 						fmt.Fprintf(ks.out, "\a")
 						ks.Redraw(prompt, buf)
 					}
-				}
-				continue
-			}
-
-			matches := ks.commandCompleter(string(buf))
-			slices.Sort(matches)
-
-			switch len(matches) {
-			case 0: // no matches play 'bell'
-				fmt.Fprintf(ks.out, "\a")
-			case 1:
-				buf = []rune(matches[0]) // find the first relevant keyword
-				buf = append(buf, ' ')   // add a space to the match
-				ks.Redraw(prompt, buf)   // redraw the prompt + matched buffer + space
-			default: // multiple matches
-				if keyState.lastKeyTab {
-					keyState.lastKeyTab = false
-					fmt.Fprintf(ks.out, "\r\n%s\r\n", strings.Join(matches, " "))
-					ks.Redraw(prompt, buf)
-				} else {
-					keyState.lastKeyTab = true
-					buf = []rune(completion.FindLongestCommonPrefix(matches))
-					fmt.Fprintf(ks.out, "\a")
-					ks.Redraw(prompt, buf)
 				}
 			}
 
@@ -225,11 +232,12 @@ func parseInput(buf []rune) completionContext {
 	}
 	words := strings.Fields(string(buf[:start]))
 
-	if len(words) > 0 {
+	if len(words) >= 1 {
 		ctx.command = words[0]
+	}
+	if len(words) >= 2 {
 		ctx.previous = words[len(words)-1]
 	}
-
 	return ctx
 }
 
